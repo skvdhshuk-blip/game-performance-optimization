@@ -15,10 +15,10 @@ description: "跨引擎游戏性能优化与瓶颈诊断协议。覆盖掉帧、
 
 | 当前症状 / 任务 | 先读 | 核心检查点 |
 |---|---|---|
-| 需要设计采样、建基线、做 A/B 判定、或怀疑“测不准” | [measurement-and-ab-protocol.md](references/measurement-and-ab-protocol.md) | 真实前台窗口、丢弃热身帧、追帧与焦点记录、配对 A/B、6 大测量陷阱 |
+| 需要设计采样、建基线、做 A/B 判定、或怀疑“测不准” | [measurement-and-ab-protocol.md](references/measurement-and-ab-protocol.md) | 真实前台窗口、丢弃热身帧、追帧与焦点记录、配对 A/B、7 大测量陷阱 |
 | 持续低 FPS、CPU 飙高而 GPU 空闲、首击/切场景瞬卡、移动端 Web 发烫、多开网页试玩卡死 | [client-rendering-and-gpu.md](references/client-rendering-and-gpu.md) | CPU→GPU 卸载、同步回读、跨语言边界合并、Shader 预热、GPU 资源驻留、Viewport 分辨率模式 |
 | 周期性卡顿尖峰、越玩越卡/内存上涨、大量子弹/怪物/飘字、大地图视野裁剪、资源初次加载慢 | [memory-pooling-and-spatial.md](references/memory-pooling-and-spatial.md) | 对象池与状态复位、热路径零分配、Spatial Hash vs BVH/QuadTree、Culling 防截断、分页与缩略图分级 |
-| 联机拉扯、回滚模拟掉帧、高并发房间 Tick 超时、广播扇出雪崩、空房间占满 CPU、压测限流失真 | [server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md) | 模拟/渲染解耦、容量 1 最新帧缓冲、Room 多核只读扩展、`on_change` 稀疏 Tick、Spatial Hash AOI、抗抖缓冲 |
+| 联机拉扯、回滚模拟掉帧、高并发房间 Tick 超时、广播扇出雪崩、空房间占满 CPU、压测限流失真 | [server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md) | Wasm 模拟核 JIT/SIMD 逐位等价门禁、WASM 线性内存状态环、已达输入先行预测、1.5 帧防主线程失相、刷新前模拟+发布即画、低核 GC 限流与自适应音频队列、Room 多核只读扩展、`on_change` 稀疏 Tick、Spatial Hash AOI |
 | 想对照类似历史症状、确认哪些优化容易翻车被撤回 | [session-postmortem-cases.md](references/session-postmortem-cases.md) | 正向已验证案例与已撤回负收益反例速查 |
 
 ## 2. 五步必守工作协议

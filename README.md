@@ -36,7 +36,7 @@ git clone https://github.com/skvdhshuk-blip/game-performance-optimization.git \
 | 第一次挥刀/飘字/爆炸瞬卡 | 检查首次管线/Shader 编译计数器，并补齐离屏预热与分阶段加载方案 | [client-rendering-and-gpu.md](references/client-rendering-and-gpu.md) |
 | 测量噪声大、不确定优化是否真有效 | 按相邻帧配对 A/B 协议补一个临时探针，用汇总脚本判断是否保留改动 | [measurement-and-ab-protocol.md](references/measurement-and-ab-protocol.md) |
 | 周期性 GC 尖峰、弹幕/怪物数量一多就卡 | 梳理对象池状态复位、热路径零分配和 Spatial Hash / BVH 空间索引选型 | [memory-pooling-and-spatial.md](references/memory-pooling-and-spatial.md) |
-| 回滚联机掉帧、多人房 Tick 超时、扇出雪崩 | 按模拟/渲染解耦、单写者只读多核扩展、`on_change` 稀疏调度和回环压测协议排查 | [server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md) |
+| 回滚联机掉帧、按键延迟高、多人房 Tick 超时、扇出雪崩 | 按 Wasm 模拟核 JIT/SIMD 逐位门禁、线性内存状态环、1.5 帧防失相、低延迟呈现/宿主调优、单写者多核与 `on_change` 协议排查 | [server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md) |
 | 想避开常见伪优化和负收益陷阱 | 对照正反账本检查当前优化方向是不是容易翻车 | [session-postmortem-cases.md](references/session-postmortem-cases.md) |
 
 ## 核心工作流（5 步铁律）
@@ -75,10 +75,10 @@ python3 scripts/summarize_frame_probe.py frame_probe.json --warmup 6 --budget-ms
 | [SKILL.md](SKILL.md) | 技能主入口、症状路由表、五步协议、红线与汇报模板 |
 | [agents/openai.yaml](agents/openai.yaml) | 展示元数据与默认提示词 |
 | [scripts/summarize_frame_probe.py](scripts/summarize_frame_probe.py) | 帧探针 JSON 汇总与配对 A/B 判定脚本（Python 标准库） |
-| [references/measurement-and-ab-protocol.md](references/measurement-and-ab-protocol.md) | 测量口径、6 大陷阱、Godot / Web / Unity 轻量探针接入模板 |
+| [references/measurement-and-ab-protocol.md](references/measurement-and-ab-protocol.md) | 测量口径、7 大陷阱、Godot / Web / Unity 轻量探针接入模板 |
 | [references/client-rendering-and-gpu.md](references/client-rendering-and-gpu.md) | CPU→GPU 卸载、同步回读消除、跨边界合并、Shader 预热与多开防护 |
 | [references/memory-pooling-and-spatial.md](references/memory-pooling-and-spatial.md) | 对象池防串味、热路径零分配、Spatial Hash / BVH 选型与资产分页 |
-| [references/server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md) | 60fps 回滚线程解耦、单写者只读多核扩展、`on_change` 稀疏调度与压测纪律 |
+| [references/server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md) | 60fps 回滚 Wasm 模拟核与低延迟宿主、零延迟预测、单写者只读多核扩展、`on_change` 与压测纪律 |
 | [references/session-postmortem-cases.md](references/session-postmortem-cases.md) | 脱敏后的跨引擎实战案例与已撤回负收益反例账本 |
 | [LICENSE](LICENSE) | MIT 许可证 |
 
