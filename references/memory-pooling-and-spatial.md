@@ -1,33 +1,33 @@
-# 内存、对象池、零分配与空间索引
+# Memory, Object Pooling, Zero Allocation & Spatial Indexing
 
-## 1. 对象池与防串味
+## 1. Object Pooling & Reset Discipline
 
-适用对象：弹幕、飘字、粒子碎片、掉落物、预警圈等高频创建/销毁实体；每分钟只建数次的对象不池化。
+Pool only high-churn entities (projectiles, floating text, debris, pickups, telegraph rings). Never pool objects spawned only a few times per minute.
 
-- **容量与回收**：按类型预热上限，超额仅可回收装饰性对象（绝不抢关键玩法子弹/奖励）；切场景或重试时统一归池释放，防孤儿引用钉死整关贴图。
-- **单一 `reset()` 清单**：复用必重置位置、速度、生命周期、计时器、命中集合、阵营、缩放/透明度和 Tween/信号连接，防“出生即已命中/残留速度”串味。
+- **Bounded capacity & safe eviction**: Pre-warm per type; overflow may evict cosmetic items only (never critical gameplay projectiles or rewards). Return/release everything on scene transitions or retries so orphan references do not pin level textures.
+- **Single `reset()` checklist**: Reset position, velocity, lifetime, timers, hit-set collections, faction tags, scale/alpha, and attached tweens/signals on reuse to prevent "born already hit" or stale-velocity bugs.
 
-## 2. 热路径零分配与整块拷贝
+## 2. Zero-Allocation Hot Paths & Block Copies
 
-- **复用容器**：每帧碰撞候选、排序缓冲、寻路 `open/closed` 表挂实例上 `clear()` 复用，禁帧循环内 `new Array`/`Map`/闭包。
-- **去字符串拼接与描述符解析**：禁热路径拼 hex 地址或调试日志（历史案例单段 `7.424 → 4.147 ms`）；字段偏移与常量表启动预编译一次。
-- **整块拷贝**：GDScript 整块覆盖 `PackedByteArray` 用 `dst.resize(0); dst.append_array(src)` 保留别名；局部按 `u64` 分块再处理尾字节。必测自拷贝、偏移/长度 0、部分区间与外部别名可见性。
-- **泄漏看斜率**：区分“缓存抬升后走平”与“每轮关卡/战斗单调上涨”。重点查未注销监听、未清理 Timer/Tween、动态图集未淘汰旧页与无上限缓存。
+- **Reuse scratch containers**: Hold collision candidates, sort buffers, and pathfinding `open/closed` tables on the system instance and `clear()` each frame; ban `new Array`/`Map` and closures in frame loops.
+- **Precompile descriptors & drop string formatting**: Never concatenate hex addresses or debug strings in hot loops (one historical pass dropped `7.424 -> 4.147 ms`). Precompile field offsets and lookup tables once at startup.
+- **Block memory copies**: In GDScript, overwrite `PackedByteArray` via `dst.resize(0); dst.append_array(src)` to preserve external aliases; copy partial slices in `u64` chunks then 4/2/1-byte tails. Always test self-copy, zero offset/length, partial ranges, and alias visibility.
+- **Diagnose leaks by slope**: Distinguish bounded cache warmup (rises then plateaus) from leaks (monotonic growth per round/scene). Check unregistered listeners, active timers/tweens, un-evicted dynamic atlas pages, and unbounded caches.
 
-## 3. 空间索引与裁剪
+## 3. Spatial Indexing & Culling
 
-同屏动态实体 `> 100~200` 且存在两两碰撞/索敌时，禁 `O(N²)` 双层循环：
+Once dynamic entities exceed `~100–200` with pairwise collision/targeting, ban `O(N²)` loops:
 
-| 场景特征 | 推荐结构 | 关键点 |
+| Scene Profile | Recommended Structure | Key Detail |
 |---|---|---|
-| 均匀/近均匀动态实体（弹幕、AOI、近半径碰撞） | **固定网格 Spatial Hash** | 格宽 ≈ 查询半径或最大直径 `1~2×`；预分配数组重建，零分配 |
-| 大尺度稀疏静态或尺寸悬殊（建筑、射线、3D 视锥） | **BVH / QuadTree / Octree** | 启动构建一次；全量高频移动放树结构反添分裂开销 |
-| 卷轴/俯视角瓦片地图 | **Chunk 分块 + 可见区裁剪** | 仅渲染/更新屏幕内 `±1` Chunk |
+| Uniform/near-uniform dynamic entities (bullets, AOI, close collisions) | **Fixed-grid Spatial Hash** | Cell size ≈ `1–2×` query radius or max diameter; rebuild into pre-allocated flat arrays with zero allocations |
+| Large sparse/static or highly varied sizes (buildings, raycasts, 3D frustum) | **BVH / QuadTree / Octree** | Build once for static geometry; high-churn moving bodies incur split/merge overhead |
+| Scrolling / top-down tile maps | **Chunked streaming + viewport cull** | Render/update visible chunks `±1` margin only |
 
-**Culling 必查**：角色/建筑锚点在脚底带高贴图时，按完整视觉包围盒（含最大动作帧与缩放余量）外扩裁剪防截断；**渲染剔除与逻辑休眠解耦**，不误停屏幕外关键触发器或投射物回收。
+**Culling checks**: For bottom-anchored sprites with tall artwork, cull by the **full visual AABB** (max action frame + scale margin) plus padding so edges never clip. **Decouple render culling from logic sleep** so offscreen triggers and projectile cleanup keep running.
 
-## 4. 大型资产分级加载
+## 4. Paged Asset Loading
 
-- **按动作+方向分页**：8 方向高清帧动画禁整组拼巨型 Atlas 首屏全解包；首屏只载当前朝向与待机/移动。
-- **缩略图与原图分离**：列表/编辑器用轻量 WebP（如 512px），进编辑/导出才拉原图。
-- **显存与动态依赖**：评估压缩纹理/尺寸上限防低端浏览器 OOM 崩溃；分包需追全战斗阶段、召唤物、死亡特效与结算弹窗的动态依赖。
+- **Page by action + direction**: Do not pack full 8-direction HD sprite sequences into one giant startup atlas; load only the active facing plus idle/move first.
+- **Separate thumbnails from source**: Use lightweight WebP previews (e.g., 512 px) in lists/editors and fetch raw textures only when editing or exporting.
+- **VRAM caps & dynamic dependencies**: Use compressed formats/size caps to prevent low-end mobile Web crashes; trace combat phases, summons, death VFX, and end screens when splitting bundles.

@@ -1,46 +1,44 @@
-# 测量口径、配对 A/B 与探针接入
+# Measurement Protocol, Paired A/B, and Engine Probes
 
-本文只保留脚本无法自动推断的证据分级、失真陷阱与探针模板；样本完整性、焦点、奇偶对齐、`0.5%` 预算线与 VSync 掩盖告警已由 `scripts/summarize_frame_probe.py` 强制校验。
+This guide covers evidence tiers, measurement traps, and probe templates that scripts cannot infer automatically. Completeness, foreground focus, sample count, even warmup alignment, the `0.5%` frame-budget floor, and VSync-masking warnings are enforced by `scripts/summarize_frame_probe.py`.
 
-## 1. 证据强弱分级
+## 1. Evidence Hierarchy
 
-| 证据类型 | 定义 | 因果归因 |
+| Evidence Type | Definition | Causal Attribution? |
 |---|---|---|
-| **相邻帧配对 A/B** | 同进程内偶帧旧、奇帧新，`(旧, 新)` 配对 | **强（客户端首选）** |
-| **同负载回环压测 A/B** | 本机回环/隔离环境、同指令曲线切单一开关 | **强（服务端首选）** |
-| **独立运行基线** | 单路径采集 P50 / P95 / P99 / Max | 仅描述体验，不做归因 |
-| **微基准** | 隔离循环测单函数 | 仅测算子，不推导 FPS |
-| **Profiler 快照** | 采样器抓取调用栈 | 仅排热点顺序 |
+| **Adjacent-frame paired A/B** | Same process alternates even = old, odd = new, paired `(old_i, new_i)` | **Strong (client default)** |
+| **Same-load loopback A/B** | Isolated local loopback, identical bot count & command curve, single toggle | **Strong (server default)** |
+| **Standalone baseline** | Single path capturing P50 / P95 / P99 / Max | Experience snapshot only |
+| **Microbenchmark** | Isolated function loop | Operator check only; never extrapolate to FPS |
+| **Sampling profiler** | Periodic call-stack sampling | Hotspot ranking only |
 
-口径约束：`配对节省 = median(old_i - new_i)`（≠ `median(old) - median(new)`）；分位数统一最近秩法；`dropped_catchup > 0` 代表过载慢放而非算力提升。
+Definitions: `paired saving = median(old_i - new_i)` (not `median(old) - median(new)`); percentiles use nearest-rank; `dropped_catchup > 0` means overload slow-motion, not faster compute.
 
-## 2. 七大测量陷阱
+## 2. Seven Measurement Traps
 
-| 陷阱 | 典型现象 | 规避 |
+| Trap | Symptom | Mitigation |
 |---|---|---|
-| **单步测试掩盖追帧螺旋** | 单步流畅，真实主循环每帧补算 7~9 tick 掉到秒级 | 测真实主循环，看 `0-tick / >=2-tick` 分布 |
-| **失焦 / 不可绘制** | 后台限频或停帧空跑 | 前台运行，`summarize_frame_probe.py` 自动拦截 |
-| **残留后台进程抢 CPU** | 旧测试进程吃 10%+ CPU 污染多轮 A/B | 测前清理同名残留进程 |
-| **Profiler 自身开销** | 脚本采样自带数 ms 开销 | Profiler 只排顺序，定量必关采样器 |
-| **VSync 掩盖局部收益** | 60Hz 钉死整帧，分段 `42/42` 快但整帧 `25/42` | 看直接分段（脚本自动输出 VSync 提示） |
-| **异常计数器 / 内存误读** | 显存监视器溢出、把 RSS 当显存、未查管线编译计数 | 核实计数器热身后增量 |
-| **GDI `BitBlt` 轮流截屏测端到端延迟** | 读不到 DWM 合成帧且双窗轮流截自带偏差 | 跨渲染栈测按键到上屏必用 DXGI Desktop Duplication |
+| **Single-step hides catch-up spiral** | Smooth when stepped manually; real loop runs 7–9 ticks/frame and hits seconds | Measure real main loop; inspect `0-tick / >=2-tick` counts |
+| **Unfocused / non-drawable throttling** | OS caps background frame rate or stalls rendering | Focus foreground window; gate auto-rejects `focused=false` |
+| **Background zombie processes** | Stale test/game processes steal 10%+ CPU across runs | Kill stray instances before measuring |
+| **Profiler self-overhead** | Script sampling adds several ms per frame | Rank with profiler, disable for all quantitative runs |
+| **VSync masking** | 60 Hz pins full frame at `16.67 ms`; section wins `42/42` while frame wins `25/42` | Judge causality by direct section (script auto-warns) |
+| **Overflowing counters / RSS vs VRAM** | Bogus VRAM numbers, mistaking RSS for GPU memory, ignoring compile counters | Verify post-warmup counter deltas |
+| **GDI `BitBlt` for input-to-photon** | Misses DWM composite frames and biases alternating two-window captures | Use DXGI Desktop Duplication with QPC present timestamps |
 
-## 3. 门禁调用
+## 3. Gate Commands
 
 ```bash
-# 基线（>=240 帧，丢前 6 帧热身 -> >=234 热样本）
+# Baseline (>=240 frames, drop 6 warmup -> >=234 warm samples)
 python3 scripts/summarize_frame_probe.py baseline.json --warmup 6 --budget-ms 16.667
 
-# 相邻帧配对 A/B（>=90 帧 -> 42 对；严格模式要求 >=1 段 KEEP 且 0 REVERT）
+# Adjacent-frame paired A/B (>=90 frames -> 42 pairs; strict mode requires >=1 KEEP and 0 REVERT)
 python3 scripts/summarize_frame_probe.py ab.json --warmup 6 --budget-ms 16.667 --require-keep
 ```
 
-若脚本提示 `draw_records drift`，先按单条记录耗时归一化或筛选 `draw_records` 一致的子集再归因。
+If the script emits `[WARN] draw_records drift`, normalize per record or compare pairs with matching `draw_records` before attributing CPU savings.
 
-## 4. 探针 JSON 与引擎接入
-
-统一格式：
+## 4. Probe JSON Schema & Templates
 
 ```json
 {
@@ -62,7 +60,7 @@ python3 scripts/summarize_frame_probe.py ab.json --warmup 6 --budget-ms 16.667 -
 }
 ```
 
-### 4.1 Godot 4（GDScript，收口后移除）
+### 4.1 Godot 4 (GDScript — remove after diagnosis)
 
 ```gdscript
 class_name FrameProbe
@@ -136,15 +134,15 @@ func _finish(exit_code: int) -> void:
 	get_tree().quit(exit_code)
 ```
 
-> 同名分段支持帧内累加，不支持同名嵌套递归或多线程。
+> Supports multiple accumulations per section per frame; not thread-safe and does not support recursive nesting of the same section name.
 
 ### 4.2 Web / Three.js / Cocos Creator 3.x
 
-- `rAF` 间隔 `performance.now() * 1000` → `interval_usec`；`document.visibilityState === "visible"` / `hasFocus()` → `can_draw` / `focused`。
-- Three.js：`renderer.info.render.calls`；Cocos：`director.root.device.numDrawCalls`。
-- 配对 A/B 在 `rAF` 顶部按 `frame % 2` 切换；挂 `PerformanceObserver({ type: "longtask", buffered: true })` 区分主线程抖动与 GPU。
+- `rAF` delta `performance.now() * 1000` -> `interval_usec`; `document.visibilityState === "visible"` / `hasFocus()` -> `can_draw` / `focused`.
+- Three.js: `renderer.info.render.calls`; Cocos: `director.root.device.numDrawCalls`.
+- Toggle `variant` by `frame % 2` at the top of `rAF`; attach `PerformanceObserver({ type: "longtask", buffered: true })` to separate main-thread stalls from GPU cost.
 
-### 4.3 Unity（C#）
+### 4.3 Unity (C#)
 
-- 用 `Stopwatch.GetTimestamp()` 写入预分配 `Sample[]`，结束再序列化 JSON，防止探针自身触发 GC。
-- 区分主线程与 `FrameTimingManager` GPU 耗时；首战卡顿核查 `Shader.WarmupAllShaders` / `ShaderVariantCollection`。
+- Record `Stopwatch.GetTimestamp()` into a pre-allocated `Sample[]` array and serialize JSON only at the end to avoid probe-induced GC.
+- Separate main-thread time from `FrameTimingManager` GPU frame time; check `Shader.WarmupAllShaders` / `ShaderVariantCollection` on first-combat hitches.

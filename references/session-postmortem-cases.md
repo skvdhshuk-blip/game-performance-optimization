@@ -1,38 +1,38 @@
-# 反直觉翻车与已撤回优化账本（20 条）
+# Counter-Intuitive Traps & Reverted Optimizations (20 Cases)
 
-正向工程做法已收口进对应域参考手册；本文只保留**直觉看似合理、实测却无效或引发线上回归**的 20 条负结果，防止重复踩坑。数字均为历史量级参照。
+Positive engineering guidance lives in the domain manuals. This ledger keeps **only attempts that looked reasonable on paper yet failed or regressed in real measurements**. Numbers are historical order-of-magnitude anchors.
 
-## A. 跨语言边界与局部微优化翻车（6 条）
+## A. Cross-Runtime Boundaries & Local Micro-Tweaks (6 Cases)
 
-| 撤回项 | 实测现象 | 失败机制与替代 |
+| Reverted Attempt | Measured Evidence | Failure Mechanism & Fix |
 |---|---|---|
-| 单函数搬进 C++（保留容器参） | 400 cmds × 2,000 次慢 **6.21%**；整帧 `25/42` | 瓶颈在跨界容器转换而非脚本语法；整条流水线合包传 flat buffer |
-| C++ 场景剔除 | 配对 `-0.003 ms`（`20/42`） | 真瓶颈在上游读取链（`5.940 ms`）而非剔除数学（`0.113 ms`） |
-| C++ 栈向量运算 | 配对 `0.004 ms`（`21/42`） | 通过 2,054 语义用例也没击中真瓶颈，撤回 |
-| C++ 别名 lower-bound 搜索 | 配对 `0.029 ms`（`22/42`） | 先量完整读取链再下刀 |
-| 绕过调度直调最终 renderer / 4 物件矩阵合并 | 仅省 `0.00465 ms/帧`；`0.050 ms`（预算 `0.36%`） | 未乘调用次数预估；`< 0.5%` 帧预算专用 API 一律放弃 |
-| 事件区整块快照 & 未去重纹理懒建 | 快照仅 `0.0015 ms` 且越界多读 28B；懒建 P95 恶化至 `44.722 ms` | 快路径必测越界/别名；批内懒建必先去重 |
+| Port one small function to C++ (keep container args) | 400 cmds × 2,000 runs **`-6.21%` slower**; frame `25/42` | Cost is container marshaling, not script syntax; batch the whole pipeline over flat buffers |
+| C++ scene culling | Paired `-0.003 ms` (`20/42`) | Real bottleneck was upstream state reads (`5.940 ms`), not math (`0.113 ms`) |
+| C++ stack vector math | Paired `0.004 ms` (`21/42`) | Passing 2,054 semantic tests still missed the actual bottleneck; revert |
+| C++ alias lower-bound search | Paired `0.029 ms` (`22/42`) | Measure the full read chain before optimizing leaf helpers |
+| Bypass scheduler / 4-object matrix fuse | `0.00465 ms/frame`; `0.050 ms` (`0.36%` budget) | Failed to multiply by call count; reject bespoke code below `0.5%` frame budget |
+| Block event snapshot & un-deduped lazy textures | Snapshot `0.0015 ms` + 28 B overrun; lazy P95 regressed to `44.722 ms` | Test bounds/aliases on fast paths; deduplicate lazy creation per batch |
 
-## B. 客户端渲染、HUD 合成层与宿主直觉陷阱（7 条）
+## B. Client Rendering, HUD Layers & Host Intuition Traps (7 Cases)
 
-| 陷阱 / 撤回项 | 实测现象 | 失败机制与替代 |
+| Trap / Reverted Attempt | Measured Evidence | Failure Mechanism & Fix |
 |---|---|---|
-| 多张透明小 Canvas 画 HUD + 叠层 `backdrop-blur` | 12s 内 `>25 ms` 慢帧 25 次，双人连按观众单核 **`~45%` CPU** | 透明画布拿不到系统独立合成层致整窗重绘；改为每区 1 张不透明 Canvas（`~2.5%` CPU、慢帧 `2`），删叠层 `backdrop-blur` |
-| 单开“提前模拟”或单开“发布即画” | 160Hz 仍慢 `+1.0 ~ +2.2 ms` | 两者耦合生效才绕过 rAF 整帧等待（`-4.5 ms`），必须成对开启 |
-| 硬编码固定 `3.5 ms` `displayLeadMs` | 首帧噪声带偏整场；慢核显赶不上 VSync；Win `Atomics` ~5% 帧晚醒 `>11 ms` | 改滚动中位数刷新间隔 + 漏帧提前/命中缓退闭环 + 高精度定时器兜底 |
-| 固定单包音频缓冲 | 批量消费型 USB/虚拟声卡每 20ms 取两包，触发精确 **`50.00%`** 交替静音 | 冷启动允许 2 包观测，稳定单包消费 ~160ms 后降 1 包，遇欠载升回 2 包 |
-| 低核只提主进程优先级、不限 V8 GC 且 Worker 干等 `rAF` | 3 条 GC 并发标记线程占满 4 核 `30–50 ms`；主线程卡 `>=50 ms` 致丢 3 帧永久失相 | 线程级置 `TIME_CRITICAL` + `<=4` 线程限 GC 并发标记为 1；Worker 超 1.5 帧自主推进 |
-| 冗余 HTTP `/health` 预热 & 双层 `300 ms` `Suspense` | 已预拨中继时 `/health` 仅省 `134→115 ms` 却多花 `129/160 ms`；双层空等白挡首屏 `600 ms` | 预热/防抖必须按真实节点净收益验算，负收益立即删除 |
-| 把追帧上限慢放或隔帧传图当真实帧率 | P50 `1,341 → 208.873 ms` 实为慢放；模拟 `59.3 FPS` 实际仅出 `29.6` 图/s | 分开报“模拟 FPS”与“实际呈现 FPS”；非零追帧积压必标慢放保护 |
+| Multi-transparent-canvas HUD + stacked `backdrop-blur` | `25` slow frames (`>25 ms`) in 12 s; spectator single-core **`~45%` CPU** | Transparent canvases miss OS independent composition layers -> full-window repaints; merge to 1 opaque canvas (`~2.5%` CPU, `2` slow frames) and drop stacked `backdrop-blur` |
+| Enable only pre-refresh sim OR only immediate draw | Still `+1.0` to `+2.2 ms` slower at 160 Hz | Must pair both to bypass full `rAF` wait (`-4.5 ms`) |
+| Hardcode fixed `3.5 ms` `displayLeadMs` | Noisy first refresh skews session; slow iGPU misses VSync; Win `Atomics` wakes `>11 ms` late on ~5% of frames | Use rolling-median refresh + closed-loop miss/hit feedback + high-res timer fallback |
+| Fixed 1-packet audio output queue | Burst-draining USB/virtual audio pulls 2 packets per 20 ms -> exact **`50.00%`** alternating silence | Start at 2 packets, drop to 1 after ~160 ms steady single-packet drain, jump back to 2 on underrun |
+| Raise only process priority / ignore V8 GC & wait forever on `rAF` | 3 concurrent GC markers saturate 4 cores for `30–50 ms`; `>=50 ms` main-thread stall drops 3 frames -> permanent desync | Set `TIME_CRITICAL` per thread + cap V8 concurrent marking to 1 on `<=4` threads; worker advances after `1.5` frames |
+| Redundant HTTP `/health` warmup & nested `300 ms` `Suspense` | With core relay pre-dial active, `/health` cut dial `134 -> 115 ms` while spending `129/160 ms`; double `Suspense` stalled lobby `600 ms` | Measure real-node net gain of every warmup/hold; delete net-negative waits |
+| Report catch-up clamping or half-rate IPC as FPS | P50 `1,341 -> 208.873 ms` was slow-mo; sim `59.3 FPS` vs `29.6` frames/s displayed | Report simulation FPS and presented FPS separately; label non-zero dropped catch-up honestly |
 
-## C. 回滚联机、录像 I/O 与权威游戏服放大器陷阱（7 条）
+## C. Rollback Netcode, Replay I/O & Server Amplifiers (7 Cases)
 
-| 陷阱 / 撤回项 | 实测现象 | 失败机制与替代 |
+| Trap / Reverted Attempt | Measured Evidence | Failure Mechanism & Fix |
 |---|---|---|
-| 未配已达输入预测就硬删本机延迟 | 慢机/弱网对端回滚重算飙至 **`15.6 帧/s`**，被迫回退 | 先补“已达未确认远端输入先行预测”（降至 `1.1 帧/s`）再删本机延迟 |
-| 放宽慢侧加延迟阈值 & 激战途中切档 | 门槛 `20–25 → 30/55 ms` 后线上 3～4 帧回滚 **`57 → 95 次/分`**；途中切档吞招 | 回调至 `25/45 ms`；切档须等 `5–7 s` 稳定 + 连续 ~16 帧无按键（回中空档） |
-| 远端输入到达即重算未设帧间上限 | 丢包恢复后突发输入触发两帧间重算高达 **`244` 帧**拖死主循环 | 两帧之间最多提前重算 **1 次**（且预估耗时 `<= 1` 帧），其余合并留下一帧 |
-| 弱网上行排队仍抢先重发 | 限速链路被自身重发包堵死，引发持续深回滚与超时 | 上行排队停抢先重发，重传跟随实测 RTT，合并回执并丢弃过时包 |
-| 端侧 Wasm 解压盲选 `zstd` & 每 20ms 高频 `fsync` | `zstd` 仅多省 `~10%` 却无浏览器原生解压；每房 3 次 `fsync` 打出 `2,500 IOPS` 拒录 39 房 | 端侧回放选 `gzip` 分块；录像落盘改 **`1 Hz` 合并 `fdatasync`**（写盘 `-90%`） |
-| `50 ms` 硬超时取消有限权威 Tick | 刚算到 51ms 被强制取消→回滚→下帧重试，变卡顿放大器 | 改为性能警戒线记录直方图；防死循环靠独立脚本指令/Gas 预算 |
-| 业务环境默认随服自启压测机器人 | 测试环境持续抢资源、公网直压触发网关限流失真 | 压测工具必须手动显式触发；容量基准优先本地回环隔离环境 |
+| Remove local input delay without early prediction | Slow/weak-network peer resim surged to **`15.6 frames/s`**; forced revert | Ship unconfirmed arrived-input prediction first (`1.1 frames/s`) before dropping local delay |
+| Relax slow-side delay threshold & shift mid-combo | Raising `20–25 -> 30/55 ms` spiked live 3–4f rollbacks **`57 -> 95/min`**; mid-fight shifts ate inputs | Revert to `25/45 ms`; require `5–7 s` stability + `~16` neutral frames before inserting/dropping 1 blank frame |
+| Uncapped immediate resim on remote packet arrival | Post-loss packet bursts triggered up to **`244` resimulated frames** between two displayed frames | Cap early arrival resim to **at most 1 per display frame** (estimated cost `<= 1` frame); coalesce the rest |
+| Proactive retransmit while uplink queue is full | Rate-limited link chokes on its own retransmits -> sustained deep rollbacks | Suppress proactive retransmit when queued; tie RTO to RTT, piggyback ACKs, drop stale datagrams |
+| Blindly choose `zstd` for Wasm replays & `20 ms` `fsync` | `zstd` saved only `~10%` more without native browser stream decode; 3× `fsync`/room hit `2,500 IOPS` rejecting 39 rooms | Use `gzip` chunks for low-end Wasm playback; coalesce replay `fdatasync` to **`1 Hz`** (`-90%` writes) |
+| Hard `50 ms` `context.WithTimeout` on finite server ticks | Tick cancelled at 51 ms -> rollback -> retry -> jitter storm amplifier | Replace with histogram budget warnings; bound infinite loops with separate script step/gas limits |
+| Auto-start load bots with business servers / public load tests | Bots steal test-env CPU; public gateways trigger rate-limit artifacts | Require explicit manual CLI start; benchmark capacity on isolated local loopback |

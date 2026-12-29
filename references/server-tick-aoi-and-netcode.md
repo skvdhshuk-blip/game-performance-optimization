@@ -1,43 +1,43 @@
-# 回滚联机、权威游戏服 Tick、AOI 与弱网调优
+# Rollback Netcode, Authoritative Server Tick, AOI & Weak-Network Tuning
 
-可先跑 `python3 scripts/audit_hotpath.py <目录>` 扫 `NET001`（`<=8 ms` 轮询）与 `SRV001`（`Tick` 内硬超时）。
+Run `python3 scripts/audit_hotpath.py <dir>` first for `NET001` (`<=8 ms` polling) and `SRV001` (`context.WithTimeout` inside `Tick`).
 
-## 1. 60fps 确定性回滚联机与低延迟宿主
+## 1. 60fps Deterministic Rollback & Low-Latency Host
 
-### 1.1 模拟核 CPU 削减（逐位等价门禁先行）
+### 1.1 Emulation/Simulation Core CPU (Bit-Exact Gate First)
 
-- **异步 JIT + 位置无关缓存 + 落盘复用**：只读取指页（如 1KB 粒度）后台线程编译为 Wasm、帧间安装；生成位置无关模块使跨局按字节复用（可缓存模块 `~18% → ~70%`）；宿主**落盘缓存编译产物**，防开局后台编译挤占光栅化造成 `320–440 ms` 瞬卡。可写映射/保护芯片/回调退回解释器并在内存写入后复核 epoch；内联高频批量寄存器指令。
-- **SIMD 行批处理与裁剪构建**：精灵按整行 SIMD 绘制（边缘与无 SIMD 老 CPU 自动回退标量）；调色板查表并跳过未变暗化；按实际游戏目录裁剪未用硬件防 LTO 巨型函数（同时大幅缩短构建耗时）。
-- **等待快进、开机快照与重算静音**：精准快进音频子核空转等待循环（最后一圈交解释器保周期一致）；确定性开机数百帧缓存为基线快照；回滚重算帧只推芯片状态跳过 PCM 合成；高频回调改 C 跳板；显存/存档按块内容编号去重。
-- **门禁**：任何 JIT/SIMD/LTO/裁剪/音频跳过改动上线前，必过多游戏数千帧直跑与随机回滚的画面/音频/RAM 逐位一致验证。
+- **Async position-independent Wasm JIT + disk cache**: Compile read-only instruction pages (e.g., 1 KB) asynchronously in a worker thread and install between frames. Emit **position-independent** modules so different matches reuse compiled bytes (`~18% -> ~70%` cacheable); **persist compiled Wasm modules to disk** so background compile threads stop starving match-start rasterization (`320–440 ms` hitches). Fall back to interpreter on writable/callback regions and recheck epoch on writes; inline hot bulk-register ops.
+- **SIMD row batching & pruned builds**: Render sprites in full-row SIMD batches (scalar fallback for edges and older CPUs); use palette LUTs and skip unchanged dimming. Prune unused hardware/features per catalog to prevent LTO mega-function bloat (cuts build times sharply).
+- **Wait-loop fast-forward, boot snapshots & silent resim**: Fast-forward idle audio-coprocessor polling loops (running the final iteration through the interpreter for cycle parity); cache deterministic power-on warmup frames as a baseline snapshot; skip PCM synthesis on silent/resim frames; use C trampolines for hot callbacks; deduplicate savestate memory blocks by content ID.
+- **Mandatory gate**: Verify multi-game, multi-thousand-frame straight runs and randomized rollbacks stay bit-exact across video, audio, and RAM before shipping any JIT/SIMD/LTO/pruning/audio-skip change.
 
-### 1.2 零拷贝管线、零对象遥测与防失相
+### 1.2 Zero-Copy Pipeline, Zero-Object Telemetry & Desync Guard
 
-- **Wasm 线性内存环 + 免拷确认帧**：快照环驻留线性内存防 JS 堆 GC；**已确认帧推进跳过大快照槽拷贝**；预览复用核心内空闲槽；同拍若已出新帧则跳过作废预览渲染；**在 Wasm 内算同步哈希（如 `ramHash`）**避免整块拷 RAM 回 JS。
-- **零 JS 对象遥测与单 Wasm 收口**：遥测规则表去重并用 16 位索引、停推无用逐帧计数（可减半核心体积并压内存与 UI 消息）；上报改批量数值快照绕过 JS 对象分配（再降 `60%～80%`）。回滚、节拍、链路协议、时钟与回放读取合入单一 Rust Wasm，消除跨模块搬缓冲。
-- **直传与 1.5 帧自主推进**：`RGB565` 直传 WebGL（`UNSIGNED_SHORT_5_6_5`），48 kHz PCM 直写音频环，渲染用容量 1 覆盖缓冲/共享内存双缓冲；Worker 等待显示 `rAF` **不超过 1.5 帧**即自主模拟（防主线程卡 `>=50 ms` 失相）；双方帧差超 ~6 帧让领先方短暂等待。
+- **Wasm linear-memory ring + confirmed-frame skip**: Pin rollback slots in Wasm linear memory to avoid JS heap GC. **Skip copying large savestate slots on already-confirmed frames**; reuse an in-core preview slot; skip throwaway preview renders when the same tick renders a real frame; **compute sync `ramHash` inside Wasm** rather than copying RAM to JS.
+- **Zero-JS-object telemetry & unified Wasm**: Deduplicate per-frame telemetry rules with 16-bit indices and stop pushing unused frame counters to UI (halves core binary size and trims peak RAM/messages). Replace per-field JS queries with batch numeric snapshots (`-60% to -80%` report-frame cost). Consolidate rollback, pacing, link protocol, clock, and replay reader into one Rust/Wasm module to remove cross-Wasm buffer copies.
+- **Direct rings & 1.5-frame autonomous advance**: Upload `RGB565` directly to WebGL (`UNSIGNED_SHORT_5_6_5`), write 48 kHz PCM straight into a shared audio ring, and decouple rendering via a capacity-1 latest-frame slot / shared-memory double buffer. Cap worker wait for `rAF` at **1.5 frames** before stepping autonomously (prevents permanent desync when main thread stalls `>=50 ms`); throttle the leading peer when frame delta exceeds `~6` frames.
 
-### 1.3 预测、突发闸门、延迟滞回与传输/录像 I/O
+### 1.3 Prediction, Burst Resim Cap, Delay Hysteresis & Transport/Replay I/O
 
-- **先行预测 + 提前重算（限帧间 1 次）**：零延迟对局用已达未确认远端按键先行预测（不推确认水位），对打丢弃投币防误回滚；远端按键到达即提前重算以隐藏回滚耗时，但**两帧之间最多提前重算 1 次且预估耗时 `<= 1` 帧**（防丢包恢复突发输入造成上百帧重算雪崩）。
-- **延迟阈值与中性帧滞回**：慢侧加延迟门槛必盯线上 `>=3` 帧回滚率校验（过松会飙升深回滚破坏连段）；动态切档须等 **`5–7 s` 持续稳定 + 连续约 `16` 帧双方无按键（回中空档）**再插/抽 1 帧空白帧。
-- **多端对齐、Deadline 唤醒与保活**：3–4 人房对中间漂移做 `±0.4 Hz` 平滑频率对齐；链路禁常驻 `5 ms` 轮询（`NET001`），改精确下一截止时间唤醒（`~397/s → ~27/s`）。优先 WebTransport / QUIC 数据报或直连 UDP P2P（WS 兜底）；上行已排队即停抢先重发、重传跟随 RTT、合并/捎带回执、按键边沿轻量冗余发包并丢过时包；P2P 支持 1-RTT 重传与中继短断续命数秒；**全走 UDP 时控制面 WS 仍须 ~30 s 心跳 Ping**（防反代 3600 s 空闲掐断）。
-- **录像落盘、压缩与诊断限流**：日志 `20 ms / 256` 条组提交并释放会话写锁，**`fdatasync` 合并为 `1 Hz`**（写盘 `-90%`）；无浏览器原生流式解码且需在低配 Wasm 解压时优先 `gzip` 分块而非 `zstd`；归档剥离未消费大配置并下线全量模拟索引器；诊断日志列式压缩并限并发上传（如最多 `2` 路）；观战修复末位观众退订与关房竞态幽灵房间泄漏，避免定时扫描十万级历史目录。
+- **Early prediction + bounded arrival resim**: Predict with arrived-but-unconfirmed remote inputs (without advancing confirm watermarks) and drop irrelevant coin inputs during live duels. Triggering resim immediately on remote-packet arrival hides rollback cost, **but MUST be capped to at most 1 early resimulation per display frame (when estimated cost `<= 1` frame)** to prevent post-loss bursts from resimulating hundreds of frames between two frames.
+- **Delay threshold validation & neutral-frame gear shifts**: Tune slow-side delay thresholds against live `>=3`-frame rollback rates (over-relaxing spikes deep rollbacks and breaks combo rhythm). When dynamically shifting input delay, wait for **`5–7 s` sustained stability + `~16` consecutive neutral/released frames** before inserting/dropping 1 blank frame.
+- **Multi-player clock alignment, deadline timers & keepalive**: Align 3–4P intermediate drift smoothly within `±0.4 Hz`. Replace dual `5 ms` polling timers (`NET001`) with exact next-deadline wakeups (`~397/s -> ~27/s`). Prefer WebTransport/QUIC datagrams or direct UDP P2P (WS fallback); suppress proactive retransmits while uplink is queued, tie RTO to live RTT, piggyback ACKs, add light edge redundancy, and drop stale datagrams. Support 1-RTT P2P retransmit and multi-second relay-outage survival; **keep a `~30 s` control-plane WS Ping alive whenever all game traffic moves to UDP** (avoids proxy `3600 s` idle drops).
+- **Replay durability, compression & bounded diagnostics**: Group-commit relay logs (`20 ms / 256` entries) outside the session write lock and **coalesce `fdatasync` to `1 Hz`** (`-90%` disk writes). Prefer `gzip` chunks over `zstd` when low-end clients decompress in Wasm without native browser `zstd` streaming. Strip unused config blobs, retire full-replay background indexers, compress diagnostic logs column-wise with **max `2` concurrent uploads**, fix last-spectator/room-close ghost leaks, and avoid scanning 100k-dir archives on timers.
 
-### 1.4 低延迟呈现、宿主线程调度与自适应音频
+### 1.4 Low-Latency Presentation, Thread Scheduling & Adaptive Audio
 
-- **提前模拟 + 发布即画（成对开启）与闭环 `displayLeadMs`**：在 `desynchronized` WebGL2 画布上，到下次刷新前 `displayLeadMs` 再读最新输入模拟，发布时 `Atomics.notify` 唤醒 `Atomics.waitAsync` 立即画。禁硬编码固定常数，改**滚动中位数刷新间隔 + 闭环反馈（错过刷新提前，连续命中缓退）**并配高精度定时器兜底。
-- **同级实时优先级与低核 GC 限流**：封帧采集、手柄、**输入 Worker 与模拟 Worker 跑帧**全部置同级 `TIME_CRITICAL`（暂停恢复 `normal`），封帧开 `1 ms` 系统时钟；`±0.4 Hz` 微调时留 ~250 ms 跟随窗口防退回低精度定时器；`<=4` 硬件线程限 V8 并发标记为 `1`（`--concurrent-marking-max-worker-num=1`）；单批最多消费数个封帧防丢短按，大卡顿（`>=85 ms`）后冲掉陈旧按键（`>250 ms`）。
-- **独立层自呈现、缓存与音频**：私有 IPC 直达渲染沙箱，无非标手柄关 Raw Input 唤醒；修 `desynchronized` 半帧漏帧、独立层直上屏、SHA-256 跨窗缓存 Wasm、后台打开磁盘 Shader 缓存；关音频预取省 1 个周期（~10 ms），WASAPI/声卡队列用**自适应 1/2 包**（冷启动 2 包，稳定单包 ~160 ms 降 1 包，遇集中消费/欠载升回 2 包）。
+- **Paired pre-refresh sim + immediate draw & closed-loop `displayLeadMs`**: On `desynchronized` WebGL2 canvases, wait until `displayLeadMs` before the next refresh to read fresh input, then `Atomics.notify` -> `Atomics.waitAsync` to draw immediately (enabling only one yields almost nothing). **Never hardcode a fixed constant** (e.g., `3.5 ms`): use a **rolling-median refresh interval + closed-loop miss/hit adjustment** with a high-res timer fallback.
+- **Matched real-time threads & low-core GC cap**: Elevate capture, gamepad, **Input Worker, and Simulator Worker** to `TIME_CRITICAL` (restore `normal` when paused) with `1 ms` OS timer resolution. Keep a `~250 ms` tracking window during `±0.4 Hz` micro-tuning so native precision cadence does not drop back to browser timers. On `<=4` hardware threads cap V8 concurrent marking to `1` (`--concurrent-marking-max-worker-num=1`). Batch-consume up to a few sealed frames to keep short taps, but flush stale queued inputs (`>250 ms`) after major stalls (`>=85 ms`).
+- **Self-present, caches & adaptive audio queue**: Use private IPC into the renderer sandbox and skip unnecessary Raw Input wakes; fix `desynchronized` half-frame drops, enable independent-layer self-present, cache compiled Wasm across windows by SHA-256, and open disk shader caches on a background pool. Disable extra audio prefetch (`~10 ms` saved) and use an **adaptive 1/2-packet output queue** (boot at 2 packets, drop to 1 after `~160 ms` steady single-packet drain, jump back to 2 on burst-drain/underrun).
 
-## 2. 权威游戏服务器（单写者多核、`on_change` 与 AOI）
+## 2. Authoritative Game Servers (Single-Writer Multi-Core, `on_change` & AOI)
 
-- **单写者 + 只读多核扩展**：单一 Room 卡单核时，保持单写者提交不变量，把只读快照投影、AOI 可见性、序列化与 Fan-out 准备下沉工作池并行。
-- **`on_change` 稀疏调度**：静止房间/实体休眠，仅输入、未决物理、活跃定时器或状态变更时唤醒脚本 Tick，消除上千空桌每 50 ms 空跑脚本。
-- **Spatial Hash AOI 与有界扇出**：密集同屏优先固定网格 Spatial Hash；连接与 Mailbox 有界快失败；拆 `enter/update/leave` 增量事件，高频位置合并/按距离降频；**共享只读广播字节切片**禁给 N 观众重复序列化 N 遍。
-- **Tick 软警戒（`SRV001`）**：禁把周期当硬 `context.WithTimeout` 取消门槛；记直方图告警，防死循环靠独立脚本指令/Gas 上限。
+- **Single-writer + parallel read-only stages**: Keep deterministic single-writer state commits; fan out read-only snapshot projection, AOI visibility, serialization, and send prep across a worker pool.
+- **`on_change` sparse tick**: Sleep idle rooms/entities; wake script ticks only on input, pending physics, active timers, or mutations instead of polling thousands of empty tables every `50 ms`.
+- **Spatial Hash AOI & bounded fan-out**: Use a fixed-grid Spatial Hash for dense arenas. Bound every socket/mailbox with fast-fail backpressure; split `enter/update/leave` deltas, batch/throttle distant moves, and **share one read-only serialized broadcast slice** across all N spectators.
+- **Soft tick warning (`SRV001`)**: Never wrap a finite authoritative tick in a hard `context.WithTimeout` (cancel->rollback->retry amplifies jitter). Log budget histograms; guard infinite loops with script step/gas caps.
 
-## 3. 弱网抗抖与回环压测纪律
+## 3. Weak-Network Feel & Loopback Load-Test Discipline
 
-- **连续物理滚动/抛投**：出杆/发射立即本地先播，运动中不拉网络坐标，全部停稳再对齐权威快照；**实时移动**：有界自适应插值（`100–180 ms`）并限最大外推；单机 AI 跑本地模拟。
-- **压测**：默认在**本地回环/隔离环境**跑（排除公网网关限流），明确硬门槛（如千人/百房 `0 拒单 / 0 掉线 / ACK p99 < 500 ms` + 目标 Hz + 内存斜率）；**严禁把压测机器人配置为随业务服默认自启**。
+- **Continuous rolling/thrown physics**: Play locally immediately and reconcile only once all bodies come to rest. **Real-time movement**: bounded adaptive interpolation (`100–180 ms`) with capped extrapolation. Run solo AI locally.
+- **Load tests**: Default to **local loopback / isolated environments** (avoid public gateway/NAT limits). Gate explicit thresholds (e.g., `0 rejects / 0 drops / ACK p99 < 500 ms` + target Hz + flat heap slope). **Never auto-start load bots with production or staging servers.**

@@ -1,61 +1,68 @@
 # game-performance-optimization
 
-跨引擎游戏性能优化与瓶颈诊断 AI Agent Skill，遵循**信任倒金字塔（工具硬门禁优先、极简上下文）**设计：把能确定性检查的反模式与采样门禁下沉为零依赖 Python 脚本，Markdown 只保留路由和机器无法替代的工程判断。
+**English** | [简体中文](README.zh-CN.md)
 
-适用于 **Godot 4、Cocos Creator、Unity、Three.js / WebGL / Canvas** 客户端，以及 **60fps 确定性回滚联机** 和 **Go / Rust / Lua 多人权威游戏服**。
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
+![Python 3 Stdlib · Zero Deps](https://img.shields.io/badge/Python%203-Stdlib%20%C2%B7%20Zero%20Deps-blue.svg)
+![Agent Skill](https://img.shields.io/badge/Agent-Skill-6f42c1.svg)
 
-## 优化前后直观对比
+A cross-engine game performance optimization and bottleneck diagnosis **AI Agent Skill** designed around the **Inverse Trust Pyramid** (*deterministic gates first, minimal prose context*). Known anti-patterns and noisy-measurement traps are enforced by zero-dependency Python 3 scripts, leaving Markdown strictly for single-file routing and engineering judgments that tooling cannot automate.
 
-> 以下动图为三类核心优化机制的脱敏示意图（数值为本技能参考手册中的历史量级参照，实际项目请以 `summarize_frame_probe.py` 实测为准）：
+Built for **Godot 4, Cocos Creator, Unity, Three.js / WebGL / Canvas** clients, **60fps deterministic rollback netcode**, and **Go / Rust / Lua authoritative multiplayer game servers**.
 
-### 1. GPU 卸载 + 离屏 Shader 预热（`GPU001` / `GPU003`）
-![CPU 逐节点与未预热 vs GPU 批处理与离屏预热](assets/before-after-gpu-offload.gif)
+## Before vs After Visual Comparisons
 
-消除每帧同步回读与逐节点更新、首击前离屏预编译 Shader：大幅削减 Draw Call 与首次击中瞬卡，参考 [client-rendering-and-gpu.md](references/client-rendering-and-gpu.md)。
+> Desensitized visual illustrations of three core optimization patterns (metrics reflect historical order-of-magnitude anchors from the reference manuals; always verify your own project with `summarize_frame_probe.py`):
 
-### 2. Spatial Hash 空间索引 + 对象池零分配
-![O(N²) 碰撞与 GC 尖峰 vs Spatial Hash 与对象池零分配](assets/before-after-spatial-pooling.gif)
+### 1. GPU Offload & Offscreen Shader Pre-warm (`GPU001` / `GPU003`)
+![CPU Node Loop and Cold Shader vs GPU Instancing and Pre-warm](assets/before-after-gpu-offload.gif)
 
-将 `O(N²)` 全表检测收口为固定网格查询，并以单一 `reset()` 复用高频实体，压平堆内存斜率与 GC 尖峰，参考 [memory-pooling-and-spatial.md](references/memory-pooling-and-spatial.md)。
+Eliminate per-frame synchronous GPU→CPU readbacks, per-node updates, and cold first-hit shader stalls: see [client-rendering-and-gpu.md](references/client-rendering-and-gpu.md).
 
-### 3. 60fps 回滚联机：不透明单画布 HUD + 帧间 1 次重算闸门（`HUD001` / `NET001`）
-![透明多画布 HUD 与突发重算 vs 不透明单画布独立层与重算闸门](assets/before-after-rollback-hud.gif)
+### 2. Spatial Hash Indexing & Zero-Alloc Object Pooling
+![O(N²) Collision and GC Spikes vs Spatial Hash and Zero-Alloc Pool](assets/before-after-spatial-pooling.gif)
 
-透明多画布会破坏系统独立合成层导致整窗重绘；合并为不透明单画布并将丢包恢复期提前重算限制为两帧间最多 1 次，参考 [server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md)。
+Replace `O(N²)` pair checks with a fixed grid and reuse hot entities through a single `reset()` path to flatten heap slope and GC spikes: see [memory-pooling-and-spatial.md](references/memory-pooling-and-spatial.md).
 
-## 安装
+### 3. 60fps Rollback Duel: Opaque Single-Canvas HUD & Burst Resim Cap (`HUD001` / `NET001`)
+![Transparent Multi-Canvas HUD and Resim Burst vs Opaque Layer and Resim Cap](assets/before-after-rollback-hud.gif)
+
+Multiple transparent canvases break OS independent composition layers and trigger full-window repaints; merge into one opaque layer and cap early resimulation to `<= 1` per display frame: see [server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md).
+
+## Installation
 
 ```bash
-# 推荐（skills CLI）
+# Recommended (skills CLI)
 npx skills add skvdhshuk-blip/game-performance-optimization
 
-# 手动克隆（可软链至 ~/.claude/skills、~/.codex/skills、~/.cursor/skills、~/.gemini/skills）
+# Manual clone (symlink into ~/.claude/skills, ~/.codex/skills, ~/.cursor/skills, ~/.gemini/skills)
 git clone https://github.com/skvdhshuk-blip/game-performance-optimization.git \
   ~/.agents/skills/game-performance-optimization
 ```
 
-## 内置确定性工具（零外部依赖，Python 3 标准库）
+## Bundled Deterministic Gates (Zero Dependencies, Python 3 Stdlib)
 
-| 脚本 | 作用 | 常用命令 |
+| Script | Purpose | Command |
 |---|---|---|
-| [scripts/audit_hotpath.py](scripts/audit_hotpath.py) | 静态扫描 `GPU001`–`SRV001`（同步回读、全图每帧刷瓦片、帧循环建资源/查找、叠层 `backdrop-blur`、`<=8 ms` 轮询、`Tick` 硬超时），每条命中输出 `[FIX]` | `python3 scripts/audit_hotpath.py --diff --fail-on-hits` |
-| [scripts/summarize_frame_probe.py](scripts/summarize_frame_probe.py) | 汇总 `FrameProbe` JSON 并强制校验完整性、前台焦点、样本量、奇偶对齐、`0.5%` 帧预算阈值与 VSync 掩盖告警 | `python3 scripts/summarize_frame_probe.py probe.json --warmup 6 --require-keep` |
+| [scripts/audit_hotpath.py](scripts/audit_hotpath.py) | Static scan for `GPU001`–`SRV001` (sync readbacks, full-map tile invalidation, in-loop GPU allocation/lookups, stacked `backdrop-blur`, `<=8 ms` polling, hard `Tick` timeouts). Every hit prints an exact `[FIX]`. | `python3 scripts/audit_hotpath.py --diff --fail-on-hits` |
+| [scripts/summarize_frame_probe.py](scripts/summarize_frame_probe.py) | Summarizes `FrameProbe` JSON and enforces completeness, foreground focus, sample count, even warmup alignment, the `0.5%` frame-budget floor, and VSync-masking warnings. | `python3 scripts/summarize_frame_probe.py probe.json --warmup 6 --require-keep` |
 
-两个脚本均内置自检：`--selftest`。
+Both scripts ship with built-in self-tests via `--selftest`.
 
-## 结构与按需路由
+## Repository Layout & On-Demand Routing
 
-| 路径 | 职责 |
+| Path | Responsibility |
 |---|---|
-| [SKILL.md](SKILL.md) | 精简入口：工具门禁、单文件负面路由、5 条工程判断与汇报契约 |
-| [references/measurement-and-ab-protocol.md](references/measurement-and-ab-protocol.md) | 证据分级、7 大失真陷阱与 Godot / Web / Unity 探针模板 |
-| [references/client-rendering-and-gpu.md](references/client-rendering-and-gpu.md) | GPU 卸载、同步回读消除、Shader 预热、不透明单画布 HUD、`YUV420P`+3-PBO |
-| [references/memory-pooling-and-spatial.md](references/memory-pooling-and-spatial.md) | 对象池防串味、零分配、Spatial Hash/BVH 与分包裁剪 |
-| [references/server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md) | 位置无关 Wasm JIT/磁盘缓存、闭环 `displayLeadMs`、突发闸门、`1 Hz` `fdatasync`、单写者多核与 `on_change` |
-| [references/session-postmortem-cases.md](references/session-postmortem-cases.md) | 20 条反直觉翻车与已撤回优化账本（纯负结果，防重复踩坑） |
-| [agents/openai.yaml](agents/openai.yaml) | 展示元数据与默认提示词 |
-| [LICENSE](LICENSE) | MIT 许可证 |
+| [SKILL.md](SKILL.md) | Minimal entrypoint: gates first, single-file negative routing, 5 judgment rules, delivery contract (bilingual trigger keywords; replies in user's language) |
+| [README.md](README.md) / [README.zh-CN.md](README.zh-CN.md) | English / Simplified Chinese documentation |
+| [references/measurement-and-ab-protocol.md](references/measurement-and-ab-protocol.md) | Evidence hierarchy, 7 measurement traps, and Godot / Web / Unity probe templates |
+| [references/client-rendering-and-gpu.md](references/client-rendering-and-gpu.md) | GPU offload, sync readback removal, shader pre-warm, opaque HUD layers, `YUV420P` + 3-PBO export |
+| [references/memory-pooling-and-spatial.md](references/memory-pooling-and-spatial.md) | Object pooling reset discipline, zero-alloc hot paths, Spatial Hash vs BVH, chunked asset loading |
+| [references/server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md) | Position-independent Wasm JIT/disk cache, closed-loop `displayLeadMs`, burst resim cap, `1 Hz` `fdatasync`, single-writer multi-core & `on_change` |
+| [references/session-postmortem-cases.md](references/session-postmortem-cases.md) | 20 counter-intuitive traps & reverted optimizations ledger (negative results only) |
+| [agents/openai.yaml](agents/openai.yaml) | Display metadata and default invocation prompt |
+| [LICENSE](LICENSE) | MIT License |
 
-## 许可证
+## License
 
-[MIT License](LICENSE)。文中历史量级仅作索引，不构成任意硬件或引擎版本的收益保证。
+[MIT License](LICENSE). Historical measurements cited in references are order-of-magnitude anchors only, not guaranteed gains on arbitrary hardware or engine versions.

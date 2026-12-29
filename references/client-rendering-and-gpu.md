@@ -1,41 +1,41 @@
-# 客户端渲染优化与 CPU → GPU 卸载
+# Client Rendering & CPU-to-GPU Offload
 
-先跑 `python3 scripts/audit_hotpath.py <目录>` 扫 `GPU001`–`GPU003` 与 `HUD001`，再按命中域查下表。
+Run `python3 scripts/audit_hotpath.py <dir>` first for `GPU001`–`GPU003` and `HUD001`, then apply the matching boundary fix below.
 
-## 1. CPU → GPU 卸载对照
+## 1. CPU-to-GPU Offload Matrix
 
-| CPU 错位写法 | GPU / 引擎原生替代 | 注意点 |
+| CPU Anti-Pattern | GPU / Native Replacement | Notes |
 |---|---|---|
-| 脚本每帧改数百个 `Label`/`Node` 做飘字 | `GPUParticles` / Instanced Mesh + Vertex Shader / 预烤数字图集 | 消除节点树与布局重算 |
-| CPU 逐像素改 `Image` 做 RGB565/调色板/闪白/描边 | 索引/原图 + 调色板纹理，Fragment Shader 查表混合 | 小输入域（如 RGB565 65,536 值）可穷举验零差异 |
-| 逐节点更新上千草/树/岩石/子弹 Transform | `MultiMesh` / `InstancedMesh` / `DrawMeshInstanced` / 动态合批 | 写入连续 buffer，避免逐节点同步 |
-| CPU 每帧用三角函数/Noise 算水面与草浪顶点 | Shader 时间 `uniform` 驱动 | 统一暂停/慢放时间源 |
-| 主线程 JS/GDScript 跑抠图、滤镜、切帧 | Web Worker（独立 `.wasm` 异步初始化）/ 原生层 / 离线烘焙 | 不阻塞主线程帧循环 |
+| Per-frame script loop updating hundreds of `Label`/`Node` floating numbers | `GPUParticles` / instanced mesh + vertex shader / baked digit atlas | Removes scene-tree & layout churn |
+| Per-pixel CPU loops for RGB565/palette swaps, hit-flashes, outlines | Indexed/source texture + palette lookup in fragment shader | Exhaustively verify small domains (e.g., 65,536 RGB565 values) |
+| Updating thousands of grass/tree/rock/bullet nodes individually | `MultiMesh` / `InstancedMesh` / `DrawMeshInstanced` / batching | Write contiguous buffers; avoid per-node sync |
+| CPU trig/noise recalculating water or grass vertices every frame | Shader time `uniform` | Keep pause/slow-mo time source unified |
+| Matting, filters, or frame slicing on JS/GDScript main thread | Web Worker (standalone async `.wasm`) / native code / offline bake | Keeps main loop hitch-free |
 
-## 2. 同步回读、跨边界碎调用与资源驻留
+## 2. Readbacks, Cross-Runtime Boundaries & GPU Residency
 
-- **禁每帧回读（`GPU001`）**：底图、覆盖层与 mask 均留存 GPU 纹理，在 Shader 内用 `mix`/`step` 合成；验证做逐像素对比。
-- **合并跨语言边界**：GDScript↔C++ / JS↔WASM 把“变换→剔除→排序→打包”合并为**一次调用**，只传扁平 packed 缓冲（`Float32Array` / `PackedByteArray`），原生层禁建脚本字典/对象。**批次数降到 1 ≠ CPU 下降**，仍需查中间容器变形耗时。
-- **常驻与增量更新（`GPU003`）**：`ArrayMesh`/`BufferGeometry` 仅拓扑变化时重建；动态图集 `Texture2DArray` + `update_layer` 并淘汰无引用旧页；同尺寸复制走 `blit_rect`/`copySubImage`；`uniform` 先比较再设值；批内懒建必去重。
+- **Eliminate per-frame readbacks (`GPU001`)**: Keep base, overlay, and mask textures on the GPU and composite via `mix`/`step` in a fragment shader; verify pixel parity.
+- **Coalesce cross-runtime calls**: Combine "transform -> cull -> sort -> pack" into **one** GDScript↔C++ or JS↔Wasm call passing flat packed buffers (`Float32Array` / `PackedByteArray`); never build script dicts/objects inside native code. **1 draw call ≠ low CPU** if intermediate containers are still rebuilt every frame.
+- **Residency & dirty updates (`GPU003`)**: Rebuild `ArrayMesh`/`BufferGeometry` only on topology changes. Use `Texture2DArray` + `update_layer` with unreferenced-page eviction. Use `blit_rect`/`copySubImage` for same-size copies, guard `uniform` sets with equality checks, and deduplicate per-batch lazy texture creation.
 
-## 3. Shader 预热（消除首击/首飘瞬卡）
+## 3. Shader Pre-Warming (First-Hit / Smoke Hitches)
 
-先确认管线/Shader 编译计数器在卡顿帧增长，再把首屏与高频战斗材质（飘字、闪白、技能、烟雾）在加载期做离屏 1×1 预绘制。区分首屏必载与后续关卡/音频异步流式加载；WebGL 注意控制 Shader 变体爆炸。
+Verify pipeline/shader compile counters actually increment on hitch frames, then offscreen-draw 1×1 warmup quads for core combat materials (floating text, hit-flash, skills, smoke) during loading. Split first-screen assets from later levels/audio loaded asynchronously; control WebGL shader variant explosion.
 
-## 4. 像素/高清双模、多遍放大着色器与系统合成器缩放
+## 4. Dual-Mode Viewports, Multi-Pass Upscalers & OS Compositor Scaling
 
-- **双模 Viewport**：逻辑/碰撞坐标恒定；复古皮肤渲染至低分 `SubViewport`（如 `256×224`）再最近邻放大，高清皮肤夹紧 DPR（如移动端 `<= 2`）。静态地图分块缓存，禁全图 `notify_runtime_tile_data_update()`（`GPU002`）。
-- **多遍 / 4 像素批处理放大滤镜**：xBRZ/MMPX/xBR/HQ4x/CRT/2xSaI 拆为多遍流水线、2x 单次批算 4 像素并复用邻域颜色比较（核显单帧 `4.06 → 1.51 ms`，全屏降 `60%～80%`），补 GPU 设备重置自动恢复，上线前做数亿像素零误差校验。
-- **最终窗口缩放交给系统合成器**：画布直出增强原生分辨率，免掉多余全屏 blit（无 WebGL2 软绘路径 GPU `27% → 2%`、单核 CPU `84% → 46%`）；删掉从未读取结果的每帧 GPU 完成查询。
+- **Dual-mode viewport**: Keep logic/collision coordinates invariant; render retro skins to a low-res `SubViewport` (e.g., `256×224`) and nearest-upscale, while clamping HD DPR (`<= 2` on mobile Web). Cache static map chunks; ban full-map `notify_runtime_tile_data_update()` (`GPU002`).
+- **Multi-pass / 4-pixel-batch upscalers**: Split heavy xBRZ/MMPX/xBR/HQ4x/CRT/2xSaI shaders into multi-pass stages, batch 4 pixels per 2x invocation, and reuse neighbor color comparisons (iGPU frame `4.06 -> 1.51 ms`; fullscreen filters `-60% to -80%`). Handle GPU device-reset recovery and assert zero diff across hundreds of millions of pixels.
+- **Delegate final window scale to OS compositor**: Output native enhanced resolution directly from the canvas to skip an extra fullscreen blit (software/no-WebGL2 fallback GPU `27% -> 2%`, single-core CPU `84% -> 46%`). Remove unread per-frame GPU completion queries.
 
-## 5. 60fps 战斗 HUD 合层、React/DOM 隔离与多开防护
+## 5. 60fps Combat HUD Compositing, DOM/React Isolation & Multi-Tab Safety
 
-- **每区单张不透明 Canvas**：多张*透明*小画布（摇杆+各按键）拿不到系统独立合成层，每次按键触发整窗重绘。合并为每席位 **1 张不透明 Canvas** 同拍绘制（`20 Hz`，`<=4` 硬件线程限 `12 Hz`），观众单核 CPU 可从 `~45%` 降至 `~2.5%`、样式重算归零。
-- **合成层卫生与低配降级**：高频跳动数字独立成层免重建遮罩；震屏包装层**仅震动期挂载**（省 ~4% 空闲 CPU）；双席位特效与震动 `30 fps` 同步；删除叠层 `backdrop-blur`（`HUD001`）与战斗高亮列表 CSS 颜色过渡；`<=4` 线程默认静态特效与静态结算榜。
-- **零整房重渲染与大厅滚动**：把帧号/延迟/连胜/聊天/观战进出隔离出根组件树；非紧急 UI **在游戏帧绘制刚结束时**调度；进房后暂停大厅动画、SSE 与空闲 `60 fps` `rAF`；滚动期延后 `~150 ms` 更新卡片（低配无独显滚动 `7.5 → 57.5 fps`）。
-- **同页多开预览**：活跃 WebGL 上下文超额时按视口挂载、离屏冻结静态截图；`IntersectionObserver` + `visibilitychange` 暂停不可见实例的 `rAF`/音频/物理。
+- **One opaque canvas per HUD region**: Multiple small *transparent* canvases (stick + individual buttons) cannot be promoted to independent OS composition layers, forcing full-window repaints on every input. Merge into **1 opaque canvas per seat/region** drawn on the same tick (`20 Hz`, capped at `12 Hz` on `<=4` hardware threads) — spectator single-core CPU can drop from `~45%` to `~2.5%` with `0` style recalcs.
+- **Layer hygiene & low-end static fallback**: Isolate fast-changing digits (e.g., ping) into their own layer to avoid rebuilding masks; mount shake wrappers **only during active shake** (`~4%` idle single-core CPU saved); sync dual-seat VFX & shake at `30 fps`; remove stacked `backdrop-blur` (`HUD001`) and CSS color transitions on combat-highlighted lists; default `<=4`-thread devices to static VFX & static match-end screens.
+- **Zero full-room re-renders & lobby scroll deferral**: Isolate frame/ping/streak/chat/spectator state from root UI trees; schedule non-urgent UI updates **right after drawing a game frame**; pause background lobby animations, SSE streams, and idle `60 fps` `rAF` loops inside a match; defer room-card mutations until `~150 ms` after scrolling stops (low-end no-GPU scroll `7.5 -> 57.5 fps`).
+- **Multi-instance WebGL pages**: Mount contexts only inside the viewport and freeze offscreen previews to snapshots; pause `rAF`, audio, and physics via `IntersectionObserver` + `visibilitychange`.
 
-## 6. 离线回放 / WebGL2 转视频 GPU 导出管线
+## 6. Offline WebGL2 Replay-to-Video GPU Pipeline
 
-- **双层 HUD 状态缓存 + 分区哈希**：过滤非视觉遥测字段，按 `左/中/右` 横向分区哈希（`O(A×B) → O(A+B)`），480 帧 HUD 抓取可压降 `>95%`（`240 → 9`）。
-- **GPU `YUV420P` + `3-PBO` 异步回读**：Fragment Shader 内直出 `BT.601 YUV420P` + `vflip`（免 CPU `swscale`，回读与管道带宽降 **`2.67×`**），配 3 槽位 `PIXEL_PACK_BUFFER` 异步回读环、裸 BGRA 管道与硬件编码器（`0.63× → 2.49×` 实时）。
+- **Two-tier HUD cache + partitioned state hash**: Filter non-visual telemetry fields and hash independent horizontal strips (`left / score / right`, reducing `O(A×B)` to `O(A+B)`) to cut redundant HUD captures by `>95%` (`240 -> 9` over 480 frames).
+- **GPU `YUV420P` + `3-PBO` async readback**: Pack `BT.601 YUV420P` + `vflip` in a fragment shader (eliminates CPU `swscale`, cuts readback/pipe bandwidth by **`2.67×`**), fed through a 3-slot `PIXEL_PACK_BUFFER` async ring, raw BGRA overlay pipe, and hardware encoder (`0.63× -> 2.49×` realtime).
