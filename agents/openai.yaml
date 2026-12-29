@@ -1,0 +1,4 @@
+interface:
+  display_name: "游戏性能优化与瓶颈诊断"
+  short_description: "跨引擎客户端渲染/GPU卸载、内存池化、回滚联机与高并发游戏服压测调优协议"
+  default_prompt: "使用 $game-performance-optimization 诊断当前游戏项目的性能瓶颈：先建立干净帧间隔或回环压测基线，排查 CPU/GPU 错位、同步回读、Shader 未预热、高频分配或 Tick/AOI 热点，通过单边界改动与配对验证交付可量化的优化结果。"
