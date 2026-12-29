@@ -32,11 +32,11 @@ git clone https://github.com/skvdhshuk-blip/game-performance-optimization.git \
 
 | 遇到的问题 | 推荐提示词 | 对应参考文档 |
 |---|---|---|
-| 掉帧、CPU 打满、怀疑 AI 代码“重 CPU 轻 GPU” | 使用 `game-performance-optimization` 诊断当前场景为何掉帧，优先排查同步回读、跨边界碎调用和逐节点更新 | [client-rendering-and-gpu.md](references/client-rendering-and-gpu.md) |
+| 掉帧、CPU 打满、战斗 HUD 掉帧、像素滤镜/回放导出慢 | 使用 `game-performance-optimization` 诊断当前场景为何掉帧，优先排查同步回读、透明多画布 HUD、叠层 `backdrop-blur`、跨边界碎调用与 GPU 导出回读 | [client-rendering-and-gpu.md](references/client-rendering-and-gpu.md) |
 | 第一次挥刀/飘字/爆炸瞬卡 | 检查首次管线/Shader 编译计数器，并补齐离屏预热与分阶段加载方案 | [client-rendering-and-gpu.md](references/client-rendering-and-gpu.md) |
 | 测量噪声大、不确定优化是否真有效 | 按相邻帧配对 A/B 协议补一个临时探针，用汇总脚本判断是否保留改动 | [measurement-and-ab-protocol.md](references/measurement-and-ab-protocol.md) |
 | 周期性 GC 尖峰、弹幕/怪物数量一多就卡 | 梳理对象池状态复位、热路径零分配和 Spatial Hash / BVH 空间索引选型 | [memory-pooling-and-spatial.md](references/memory-pooling-and-spatial.md) |
-| 回滚联机掉帧、按键延迟高、多人房 Tick 超时、扇出雪崩 | 按 Wasm 模拟核 JIT/SIMD 逐位门禁、线性内存状态环、1.5 帧防失相、低延迟呈现/宿主调优、单写者多核与 `on_change` 协议排查 | [server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md) |
+| 回滚联机掉帧、丢包突发重算、切延迟吞招、录像落盘卡顿、多人房 Tick 超时 | 按位置无关 Wasm JIT/磁盘缓存、零对象遥测、闭环 `displayLeadMs`、帧间最多 1 次提前重算、中性帧切档滞回、`1 Hz` 合并 `fdatasync`、单写者多核与 `on_change` 排查 | [server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md) |
 | 想避开常见伪优化和负收益陷阱 | 对照正反账本检查当前优化方向是不是容易翻车 | [session-postmortem-cases.md](references/session-postmortem-cases.md) |
 
 ## 核心工作流（5 步铁律）
