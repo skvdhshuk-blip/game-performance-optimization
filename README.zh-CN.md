@@ -7,7 +7,7 @@
 ![Agent Skill](https://img.shields.io/badge/Agent-Skill-6f42c1.svg)
 [![Release: v1.0.0](https://img.shields.io/badge/Release-v1.0.0-2ea44f.svg)](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/tag/v1.0.0)
 [![YouTube Walkthrough](https://img.shields.io/badge/YouTube-54s%20Walkthrough-FF0000?logo=youtube&logoColor=white)](https://youtu.be/AV84OZmL92g)
-[![WorkBuddy](https://img.shields.io/badge/WorkBuddy-Compatible%20%C2%B7%20v1.0.0-00A870.svg)](#安装)
+[![WorkBuddy](https://img.shields.io/badge/WorkBuddy-Marketplace%20v1.0.0-00A870.svg)](https://www.workbuddy.cn/share/asset?shareCode=wIJsuHGuCwZecbABmiOTpk&sig=JRjiv8a03un-OsqH)
 
 跨引擎游戏性能优化与瓶颈诊断 AI Agent Skill，遵循**信任倒金字塔（工具硬门禁优先、极简上下文）**设计：把能确定性检查的反模式与采样门禁下沉为零依赖 Python 脚本，Markdown 只保留路由和机器无法替代的工程判断。
 
@@ -42,7 +42,7 @@ git clone https://github.com/skvdhshuk-blip/game-performance-optimization.git \
   ~/.agents/skills/game-performance-optimization
 ```
 
-**WorkBuddy**：可直接软链/复制至 `~/.workbuddy/skills/game-performance-optimization`，或从 [Release v1.0.0](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/tag/v1.0.0) 下载专用商店包 [`game-performance-optimization-workbuddy-v1.0.0.zip`](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/download/v1.0.0/game-performance-optimization-workbuddy-v1.0.0.zip)（WorkBuddy 技能市场条目 **「游戏性能优化与掉帧诊断」** `v1.0.0` 已提审，待平台审核通过后补上直达分享链接）。
+**WorkBuddy**：**[在 WorkBuddy 技能市场免费安装「游戏性能优化与掉帧诊断」（v1.0.0）](https://www.workbuddy.cn/share/asset?shareCode=wIJsuHGuCwZecbABmiOTpk&sig=JRjiv8a03un-OsqH)**，也可直接软链/复制至 `~/.workbuddy/skills/game-performance-optimization`，或从 [Release v1.0.0](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/tag/v1.0.0) 下载专用商店包 [`game-performance-optimization-workbuddy-v1.0.0.zip`](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/download/v1.0.0/game-performance-optimization-workbuddy-v1.0.0.zip)。
 
 ## 内置确定性工具（零外部依赖，Python 3 标准库）
 
