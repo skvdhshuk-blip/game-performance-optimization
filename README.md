@@ -5,10 +5,21 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 ![Python 3 Stdlib · Zero Deps](https://img.shields.io/badge/Python%203-Stdlib%20%C2%B7%20Zero%20Deps-blue.svg)
 ![Agent Skill](https://img.shields.io/badge/Agent-Skill-6f42c1.svg)
+[![Release: v1.0.0](https://img.shields.io/badge/Release-v1.0.0-2ea44f.svg)](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/tag/v1.0.0)
+[![YouTube Walkthrough](https://img.shields.io/badge/YouTube-54s%20Walkthrough-FF0000?logo=youtube&logoColor=white)](https://youtu.be/AV84OZmL92g)
+[![WorkBuddy](https://img.shields.io/badge/WorkBuddy-Compatible%20%C2%B7%20v1.0.0-00A870.svg)](#installation)
 
 A cross-engine game performance optimization and bottleneck diagnosis **AI Agent Skill** designed around the **Inverse Trust Pyramid** (*deterministic gates first, minimal prose context*). Known anti-patterns and noisy-measurement traps are enforced by zero-dependency Python 3 scripts, leaving Markdown strictly for single-file routing and engineering judgments that tooling cannot automate.
 
 Built for **Godot 4, Cocos Creator, Unity, Three.js / WebGL / Canvas** clients, **60fps deterministic rollback netcode**, and **Go / Rust / Lua authoritative multiplayer game servers**.
+
+## 54-Second Video Walkthrough
+
+<a href="https://youtu.be/AV84OZmL92g">
+  <img src="assets/video-walkthrough-cover.jpg" alt="Watch the 54-second walkthrough on YouTube (1080p60, English voiceover + EN/zh-CN captions)" width="100%">
+</a>
+
+▶ **[Watch on YouTube (1080p60 · English VO + CC)](https://youtu.be/AV84OZmL92g)** · **[Direct MP4 Mirror (GitHub Release v1.0.0)](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/download/v1.0.0/game-performance-optimization-intro-en.mp4)**
 
 ## Before vs After Visual Comparisons
 
@@ -35,10 +46,12 @@ Multiple transparent canvases break OS independent composition layers and trigge
 # Recommended (skills CLI)
 npx skills add skvdhshuk-blip/game-performance-optimization
 
-# Manual clone (symlink into ~/.claude/skills, ~/.codex/skills, ~/.cursor/skills, ~/.gemini/skills)
+# Manual clone (symlink into ~/.claude/skills, ~/.codex/skills, ~/.cursor/skills, ~/.gemini/skills, ~/.workbuddy/skills)
 git clone https://github.com/skvdhshuk-blip/game-performance-optimization.git \
   ~/.agents/skills/game-performance-optimization
 ```
+
+**WorkBuddy**: Symlink or copy into `~/.workbuddy/skills/game-performance-optimization`, or download the standalone WorkBuddy package [`game-performance-optimization-workbuddy-v1.0.0.zip`](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/download/v1.0.0/game-performance-optimization-workbuddy-v1.0.0.zip) from [Release v1.0.0](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/tag/v1.0.0) (*WorkBuddy Marketplace listing **游戏性能优化与掉帧诊断** `v1.0.0` submitted & under review*).
 
 ## Bundled Deterministic Gates (Zero Dependencies, Python 3 Stdlib)
 
