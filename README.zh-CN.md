@@ -21,24 +21,15 @@
 
 ▶ **[在 YouTube 观看（1080p60 · 英文口播 + 中英字幕）](https://youtu.be/AV84OZmL92g)** · **[GitHub Release MP4 直链镜像（免翻墙可下）](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/download/v1.0.0/game-performance-optimization-intro-en.mp4)**
 
-## 优化前后直观对比
+## 优化前后动图速览
 
-> 以下动图为三类核心优化机制的脱敏示意图（数值为本技能参考手册中的历史量级参照，实际项目请以 `summarize_frame_probe.py` 实测为准）：
+> Spatial Hash 空间索引 + 对象池零分配（数值为参考手册中的历史量级参照，实际项目请以 `summarize_frame_probe.py` 实测为准）：
 
-### 1. GPU 卸载 + 离屏 Shader 预热（`GPU001` / `GPU003`）
-![CPU 逐节点与未预热 vs GPU 批处理与离屏预热](assets/before-after-gpu-offload.gif)
-
-消除每帧同步回读与逐节点更新、首击前离屏预编译 Shader：大幅削减 Draw Call 与首次击中瞬卡，参考 [client-rendering-and-gpu.md](references/client-rendering-and-gpu.md)。
-
-### 2. Spatial Hash 空间索引 + 对象池零分配
 ![O(N²) 碰撞与 GC 尖峰 vs Spatial Hash 与对象池零分配](assets/before-after-spatial-pooling.gif)
 
 将 `O(N²)` 全表检测收口为固定网格查询，并以单一 `reset()` 复用高频实体，压平堆内存斜率与 GC 尖峰，参考 [memory-pooling-and-spatial.md](references/memory-pooling-and-spatial.md)。
 
-### 3. 60fps 回滚联机：不透明单画布 HUD + 帧间 1 次重算闸门（`HUD001` / `NET001`）
-![透明多画布 HUD 与突发重算 vs 不透明单画布独立层与重算闸门](assets/before-after-rollback-hud.gif)
-
-透明多画布会破坏系统独立合成层导致整窗重绘；合并为不透明单画布并将丢包恢复期提前重算限制为两帧间最多 1 次，参考 [server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md)。
+完整三组实战对比（含 GPU 卸载/预热与 60fps 回滚 HUD 合层）请看上方 54 秒视频，或查阅 [client-rendering-and-gpu.md](references/client-rendering-and-gpu.md) 与 [server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md)。
 
 ## 安装
 

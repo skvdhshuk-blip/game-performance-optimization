@@ -21,24 +21,15 @@ Built for **Godot 4, Cocos Creator, Unity, Three.js / WebGL / Canvas** clients, 
 
 ▶ **[Watch on YouTube (1080p60 · English VO + CC)](https://youtu.be/AV84OZmL92g)** · **[Direct MP4 Mirror (GitHub Release v1.0.0)](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/download/v1.0.0/game-performance-optimization-intro-en.mp4)**
 
-## Before vs After Visual Comparisons
+## Before vs After Snapshot
 
-> Desensitized visual illustrations of three core optimization patterns (metrics reflect historical order-of-magnitude anchors from the reference manuals; always verify your own project with `summarize_frame_probe.py`):
+> Spatial Hash indexing & zero-alloc object pooling (metrics reflect historical order-of-magnitude anchors; always verify your own project with `summarize_frame_probe.py`):
 
-### 1. GPU Offload & Offscreen Shader Pre-warm (`GPU001` / `GPU003`)
-![CPU Node Loop and Cold Shader vs GPU Instancing and Pre-warm](assets/before-after-gpu-offload.gif)
-
-Eliminate per-frame synchronous GPU→CPU readbacks, per-node updates, and cold first-hit shader stalls: see [client-rendering-and-gpu.md](references/client-rendering-and-gpu.md).
-
-### 2. Spatial Hash Indexing & Zero-Alloc Object Pooling
 ![O(N²) Collision and GC Spikes vs Spatial Hash and Zero-Alloc Pool](assets/before-after-spatial-pooling.gif)
 
 Replace `O(N²)` pair checks with a fixed grid and reuse hot entities through a single `reset()` path to flatten heap slope and GC spikes: see [memory-pooling-and-spatial.md](references/memory-pooling-and-spatial.md).
 
-### 3. 60fps Rollback Duel: Opaque Single-Canvas HUD & Burst Resim Cap (`HUD001` / `NET001`)
-![Transparent Multi-Canvas HUD and Resim Burst vs Opaque Layer and Resim Cap](assets/before-after-rollback-hud.gif)
-
-Multiple transparent canvases break OS independent composition layers and trigger full-window repaints; merge into one opaque layer and cap early resimulation to `<= 1` per display frame: see [server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md).
+For all three side-by-side scenes (including GPU offload / pre-warm and 60fps rollback HUD compositing), watch the 54-second walkthrough above or read [client-rendering-and-gpu.md](references/client-rendering-and-gpu.md) and [server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md).
 
 ## Installation
 
