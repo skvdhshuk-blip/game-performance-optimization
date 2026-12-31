@@ -17,6 +17,8 @@ Append the options below to `python3 scripts/profile_native.py --pid PID --secon
 
 ## Desktop modes
 
+On Windows, `--kind resources` reads the selected process's CPU time and working set directly. It needs no system trace and cannot identify hot functions. If WPR takes over 120 seconds to save a trace, the script reports the instance and pending recorder PID. Treat the capture as unverified. Check that instance with `wpr -status -instancename NAME` before retrying. Allow a pending save to finish. Never use an unscoped cancel.
+
 Record one CSV per mode using `--kind resources --seconds 120 --interval 2 --out idle.csv`. CPU is the process time delta divided by wall time, where 100% means one saturated logical core. RSS is resident process memory. A short trend cannot prove a leak. For long runs repeat the same scene transitions after warmup and compare post-cycle plateaus.
 
 Separate focused foreground timing from visible background, minimized and restored operation. Check that hidden GPU submissions stop, the simulation clock behaves as intended and restoration avoids a catch-up spike. Compare energy over equal intervals with the same display, power source and background load. Report system-level measurements as such. CPU usage alone cannot establish watts saved.
