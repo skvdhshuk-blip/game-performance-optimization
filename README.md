@@ -5,9 +5,9 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 ![Python 3 Stdlib · Zero Deps](https://img.shields.io/badge/Python%203-Stdlib%20%C2%B7%20Zero%20Deps-blue.svg)
 ![Agent Skill](https://img.shields.io/badge/Agent-Skill-6f42c1.svg)
-[![Release: v1.0.0](https://img.shields.io/badge/Release-v1.0.0-2ea44f.svg)](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/tag/v1.0.0)
+[![Release: v1.1.0](https://img.shields.io/badge/Release-v1.1.0-2ea44f.svg)](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/tag/v1.1.0)
 [![YouTube Walkthrough](https://img.shields.io/badge/YouTube-54s%20Walkthrough-FF0000?logo=youtube&logoColor=white)](https://youtu.be/AV84OZmL92g)
-[![WorkBuddy](https://img.shields.io/badge/WorkBuddy-Marketplace%20v1.0.0-00A870.svg)](https://www.workbuddy.cn/share/asset?shareCode=wIJsuHGuCwZecbABmiOTpk&sig=JRjiv8a03un-OsqH)
+[![WorkBuddy](https://img.shields.io/badge/WorkBuddy-Marketplace-00A870.svg)](https://www.workbuddy.cn/share/asset?shareCode=wIJsuHGuCwZecbABmiOTpk&sig=JRjiv8a03un-OsqH)
 
 A cross-engine game performance optimization and bottleneck diagnosis **AI Agent Skill** designed around the **Inverse Trust Pyramid** (*deterministic gates first, minimal prose context*). Known anti-patterns and noisy-measurement traps are enforced by zero-dependency Python 3 scripts, leaving Markdown strictly for single-file routing and engineering judgments that tooling cannot automate.
 
@@ -42,7 +42,7 @@ git clone https://github.com/skvdhshuk-blip/game-performance-optimization.git \
   ~/.agents/skills/game-performance-optimization
 ```
 
-**WorkBuddy**: **[Install on WorkBuddy Marketplace (Free · v1.0.0)](https://www.workbuddy.cn/share/asset?shareCode=wIJsuHGuCwZecbABmiOTpk&sig=JRjiv8a03un-OsqH)**, symlink/copy into `~/.workbuddy/skills/game-performance-optimization`, or download the standalone package [`game-performance-optimization-workbuddy-v1.0.0.zip`](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/download/v1.0.0/game-performance-optimization-workbuddy-v1.0.0.zip) from [Release v1.0.0](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/tag/v1.0.0).
+**WorkBuddy** — [Download the v1.1.0 ZIP](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/download/v1.1.0/game-performance-optimization-workbuddy-v1.1.0.zip) or [open the free Marketplace listing](https://www.workbuddy.cn/share/asset?shareCode=wIJsuHGuCwZecbABmiOTpk&sig=JRjiv8a03un-OsqH). For a local checkout, symlink or copy the skill into `~/.workbuddy/skills/game-performance-optimization`.
 
 ## Capture and verification
 

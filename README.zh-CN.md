@@ -5,9 +5,9 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 ![Python 3 Stdlib · Zero Deps](https://img.shields.io/badge/Python%203-Stdlib%20%C2%B7%20Zero%20Deps-blue.svg)
 ![Agent Skill](https://img.shields.io/badge/Agent-Skill-6f42c1.svg)
-[![Release: v1.0.0](https://img.shields.io/badge/Release-v1.0.0-2ea44f.svg)](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/tag/v1.0.0)
+[![Release: v1.1.0](https://img.shields.io/badge/Release-v1.1.0-2ea44f.svg)](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/tag/v1.1.0)
 [![YouTube Walkthrough](https://img.shields.io/badge/YouTube-54s%20Walkthrough-FF0000?logo=youtube&logoColor=white)](https://youtu.be/AV84OZmL92g)
-[![WorkBuddy](https://img.shields.io/badge/WorkBuddy-Marketplace%20v1.0.0-00A870.svg)](https://www.workbuddy.cn/share/asset?shareCode=wIJsuHGuCwZecbABmiOTpk&sig=JRjiv8a03un-OsqH)
+[![WorkBuddy](https://img.shields.io/badge/WorkBuddy-Marketplace-00A870.svg)](https://www.workbuddy.cn/share/asset?shareCode=wIJsuHGuCwZecbABmiOTpk&sig=JRjiv8a03un-OsqH)
 
 跨引擎游戏性能优化与瓶颈诊断 AI Agent Skill，遵循**信任倒金字塔（工具硬门禁优先、极简上下文）**设计：把能确定性检查的反模式与采样门禁下沉为零依赖 Python 脚本，Markdown 只保留路由和机器无法替代的工程判断。
 
@@ -42,7 +42,7 @@ git clone https://github.com/skvdhshuk-blip/game-performance-optimization.git \
   ~/.agents/skills/game-performance-optimization
 ```
 
-**WorkBuddy**：**[在 WorkBuddy 技能市场免费安装「游戏性能优化与掉帧诊断」（v1.0.0）](https://www.workbuddy.cn/share/asset?shareCode=wIJsuHGuCwZecbABmiOTpk&sig=JRjiv8a03un-OsqH)**，也可直接软链/复制至 `~/.workbuddy/skills/game-performance-optimization`，或从 [Release v1.0.0](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/tag/v1.0.0) 下载专用商店包 [`game-performance-optimization-workbuddy-v1.0.0.zip`](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/download/v1.0.0/game-performance-optimization-workbuddy-v1.0.0.zip)。
+**WorkBuddy** 可[下载 v1.1.0 专用安装包](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/download/v1.1.0/game-performance-optimization-workbuddy-v1.1.0.zip)，或[打开技能市场免费安装页](https://www.workbuddy.cn/share/asset?shareCode=wIJsuHGuCwZecbABmiOTpk&sig=JRjiv8a03un-OsqH)。本地安装可将技能目录软链或复制到 `~/.workbuddy/skills/game-performance-optimization`。
 
 ## 性能采集与验证
 
