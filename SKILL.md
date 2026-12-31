@@ -1,53 +1,34 @@
 ---
 name: game-performance-optimization
-description: "Cross-engine game performance optimization and bottleneck diagnosis protocol covering frame drops, stutter/jank, low FPS, high frame time, first-hit/scene-load hitches, draw-call batching/MultiMesh/Instancing, CPU-to-GPU offload, shader pre-warming, GC spikes/memory leaks/object pooling, spatial indexing (Spatial Hash/BVH/QuadTree), 60fps deterministic rollback netcode, and authoritative multiplayer server tick/AOI fan-out/jitter/load testing across Godot 4, Cocos Creator, Unity, Three.js/WebGL/Canvas, and Go/Rust/Lua game servers (掉帧/卡顿/低FPS/首击瞬卡/Draw Call合批/CPU转GPU/Shader预热/GC内存池/空间索引/60fps回滚联机/游戏服Tick与AOI压测). Do not use for non-game CRUD backends, standalone PostgreSQL query tuning, or static art prompt writing."
+description: "Profile and optimize games including native C/C++ executables, Godot 4, Unity, Cocos Creator, Three.js/WebGL/Canvas, deterministic rollback and Go/Rust/Lua game servers. Use for frame drops, stutter, CPU/GPU hotspots, shader hitches, desktop idle power, draw call batching, GC spikes, memory growth, spatial indexing, collision, tick or AOI load (游戏性能优化、C++ 采样、卡顿、掉帧、显存、待机功耗、游戏服压测). Excludes CRUD backends, standalone SQL tuning and static art."
 ---
 
-# Game Performance Optimization
+# Game performance optimization
 
-Deterministic gates first, minimal prose context. Catch known anti-patterns and invalid samples with zero-dependency scripts, then prove net wins with single-boundary edits and paired evidence. Reply in the user's language. Historical numbers are order-of-magnitude anchors only — **never skip measurement to hardcode constants**.
+Reply in the user's language. Resolve bundled scripts relative to this skill. Establish the target build, scene, device, workload and frame cap. Preserve visual quality, gameplay and the user's work.
 
-## 1. Run Deterministic Gates First
+## Collect evidence
 
-1. **Static hot-path scan** (`GPU001`–`SRV001`; every hit prints an exact `[FIX]`):
-   ```bash
-   python3 scripts/audit_hotpath.py <dir-or-file>
-   python3 scripts/audit_hotpath.py --diff --fail-on-hits   # patch/pre-commit gate
-   ```
-2. **Runtime baseline & paired A/B gate** (rejects stalls, unfocused windows, short samples, odd warmup, and `< 0.5%` frame-budget micro-tweaks):
-   ```bash
-   python3 scripts/summarize_frame_probe.py <probe.json> --warmup 6 --budget-ms 16.667
-   python3 scripts/summarize_frame_probe.py <ab.json> --warmup 6 --require-keep   # strict CI gate
-   ```
-   - Exit code `2` = invalid sample; re-capture per printed `[FIX]`.
-   - `[VERDICT: REVERT]` or exit code `3` = noise, regression, or micro-saving; revert immediately.
+| Task | First action |
+|---|---|
+| Native C/C++ or engine hot functions | Attach to the identified game process with `python3 scripts/profile_native.py --pid PID --seconds 5 --out cpu.txt` on macOS. For Linux, Windows, GPU or power, follow [native profiling](references/native-profiling.md). |
+| Godot 4 project | After import run `godot --path GAME --script ABSOLUTE_SKILL_PATH/scripts/godot_probe.gd -- --probe-out=ABSOLUTE_NEW_JSON`. Use a real window. |
+| Source available | Run `python3 scripts/audit_hotpath.py GAME` for candidates. Report supported files. Zero hits cannot rule out a bottleneck. |
+| Resident desktop game | Separate interactive, idle, low power and hidden runs. Use `python3 scripts/profile_native.py --kind resources --pid PID --seconds 60 --out idle.csv`. Hidden windows may have no render events. |
+| Frame timing | Run `python3 scripts/summarize_frame_probe.py capture.json --warmup 30`. The budget follows the recorded FPS cap or defaults to 60 Hz. Missing GPU timing requires an independent capture. |
 
-## 2. Negative Routing (Load ONLY the Single Matching Reference)
+## Read one reference for the current question
 
-Do not preload the whole `references/` directory. Read a second file only when evidence points to a different domain.
+- [Measurement and A/B](references/measurement-and-ab-protocol.md) for section timers, phase matching, correctness and recapture.
+- [Native profiling](references/native-profiling.md) for CPU stacks, GPU traces, power and process memory.
+- [Client rendering](references/client-rendering-and-gpu.md) for batching, shader warmup, readbacks and HUD.
+- [Memory and spatial indexing](references/memory-pooling-and-spatial.md) for allocations, pooling, collisions and large maps.
+- [Server and rollback](references/server-tick-aoi-and-netcode.md) for catch-up, latency and load. Load-test only on loopback or isolated infrastructure.
+- [Negative results](references/session-postmortem-cases.md) for surprising regressions.
 
-| Symptom / Task | Read First (Only One) | Core Boundary |
-|---|---|---|
-| Wiring frame probes, baselines, or paired A/B runs | [measurement-and-ab-protocol.md](references/measurement-and-ab-protocol.md) | Evidence hierarchy, 7 traps, Godot/Web/Unity probes |
-| Low FPS, CPU-bound/GPU-idle, first-hit hitch, HUD jank, slow pixel filters or replay export, multi-tab WebGL crash | [client-rendering-and-gpu.md](references/client-rendering-and-gpu.md) | GPU offload, sync readbacks, pre-warm, opaque HUD layer, `YUV420P`+3-PBO |
-| GC spikes, monotonic memory climb, mass-entity collisions/targeting, slow large-map load | [memory-pooling-and-spatial.md](references/memory-pooling-and-spatial.md) | Pool `reset()`, zero-alloc hot paths, Spatial Hash/BVH, paged assets & culling |
-| Rollback stutter, post-loss resim bursts, delay-shift eaten inputs, high replay IOPS, tick timeouts, fan-out overload | [server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md) | Position-independent Wasm JIT/disk cache, closed-loop `displayLeadMs`, burst cap, `1 Hz` `fdatasync`, single-writer multi-core, `on_change` |
-| Suspecting a bad direction or counter-intuitive regression | [session-postmortem-cases.md](references/session-postmortem-cases.md) | 20 reverted & regression traps (negative results only) |
+## Decide and report
 
-## 3. Five Non-Automatable Engineering Judgments
-
-1. **Multiply unit cost × calls per frame**: Use sampling profilers only to rank suspects (disable them for measurements). Skip bespoke code whose expected gain is `< 0.5%` of frame budget (`0.083 ms` at 60 Hz); move upstream to eliminate container conversions or redundant passes.
-2. **One boundary at a time + equivalence before speed**: Keep the old path for same-process adjacent-frame paired A/B (even = old, odd = new). Prove exhaustive small-domain parity, zero-pixel-diff rendering, or bit-exact deterministic state traces before benchmarking. Remove temporary probes afterwards.
-3. **Isolate environmental noise**: Measure clients in a real focused foreground window (never headless); under VSync, judge causality by the directly affected section. Run server concurrency benchmarks on **local loopback / isolated infra** — **never auto-start load-test bots with production/staging servers**.
-4. **Separate compute speedups from throttling/degradation**: Clamping catch-up steps (slow-motion), static low-end VFX presets, and dynamic input-delay shifts are UX trade-offs; disclose them honestly to the user.
-5. **Revert non-winners immediately (`git checkout`)**: Record one line for each negative result (`trigger + measured data + failure mechanism`) and keep zero dead code.
-
-## 4. Evidence Delivery Contract
-
-```text
-Environment & Baseline: <HW/OS/engine/focus + script P50/P95/P99/Max or server rejects/ACK/heap slope>
-Bottleneck Ledger: <section name, unit cost × calls/frame, audit_hotpath hits>
-Single Change & Equivalence: <one-line boundary + exhaustive/pixel/bit-exact proof scope>
-Gate Verdict: <summarize_frame_probe exit code, paired saving, win rate, KEEP/REVERT>
-Next / Trade-offs: <where the hotspot migrated, untested targets, or UX compromises>
-```
+1. Rank suspects with a profiler. Disable it for timing. Estimate unit cost × calls per frame. Change one boundary at a time.
+2. Prove equivalence with state traces or pixel checks. Compare the same workload in both execution orders. Never assign variants by frame parity alone.
+3. Use `python3 scripts/summarize_frame_probe.py ab.json --require-keep`. Exit 2 needs recapture. Exit 3 means the comparison did not establish a win. Investigate order bias and regressions. Undo only your own losing experiments.
+4. Report build, mode, focus, baseline P50/P95/P99, hotspot evidence, equivalence scope, paired savings, wins and untested targets. Distinguish section time from whole-frame speed and power. Disclose any throttling or quality trade-off. Remove temporary instrumentation.

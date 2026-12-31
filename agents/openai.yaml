@@ -1,4 +1,4 @@
 interface:
   display_name: "Game Performance Optimization"
-  short_description: "Cross-engine GPU offload, frame-pacing A/B gates, pooling, spatial indexing, 60fps rollback & game server tuning"
-  default_prompt: "Use $game-performance-optimization to diagnose performance bottlenecks in this game project: run the static hot-path audit, establish a clean foreground frame-time or loopback load-test baseline, isolate one boundary at a time, and prove net wins via adjacent-frame paired A/B."
+  short_description: "Profile native games and verify frame-time improvements"
+  default_prompt: "Use $game-performance-optimization to profile this game, isolate a bottleneck and verify one change against equivalent workloads."

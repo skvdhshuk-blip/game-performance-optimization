@@ -11,7 +11,7 @@
 
 跨引擎游戏性能优化与瓶颈诊断 AI Agent Skill，遵循**信任倒金字塔（工具硬门禁优先、极简上下文）**设计：把能确定性检查的反模式与采样门禁下沉为零依赖 Python 脚本，Markdown 只保留路由和机器无法替代的工程判断。
 
-适用于 **Godot 4、Cocos Creator、Unity、Three.js / WebGL / Canvas** 客户端，以及 **60fps 确定性回滚联机** 和 **Go / Rust / Lua 多人权威游戏服**。
+适用于 **原生 C/C++、Godot 4、Cocos Creator、Unity、Three.js / WebGL / Canvas** 客户端，以及 **60fps 确定性回滚联机** 和 **Go / Rust / Lua 多人权威游戏服**。
 
 ## 54 秒视频速览（英文口播 + 中英字幕）
 
@@ -44,22 +44,27 @@ git clone https://github.com/skvdhshuk-blip/game-performance-optimization.git \
 
 **WorkBuddy**：**[在 WorkBuddy 技能市场免费安装「游戏性能优化与掉帧诊断」（v1.0.0）](https://www.workbuddy.cn/share/asset?shareCode=wIJsuHGuCwZecbABmiOTpk&sig=JRjiv8a03un-OsqH)**，也可直接软链/复制至 `~/.workbuddy/skills/game-performance-optimization`，或从 [Release v1.0.0](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/tag/v1.0.0) 下载专用商店包 [`game-performance-optimization-workbuddy-v1.0.0.zip`](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/download/v1.0.0/game-performance-optimization-workbuddy-v1.0.0.zip)。
 
-## 内置确定性工具（零外部依赖，Python 3 标准库）
+## 性能采集与验证
 
-| 脚本 | 作用 | 常用命令 |
-|---|---|---|
-| [scripts/audit_hotpath.py](scripts/audit_hotpath.py) | 静态扫描 `GPU001`–`SRV001`（同步回读、全图每帧刷瓦片、帧循环建资源/查找、叠层 `backdrop-blur`、`<=8 ms` 轮询、`Tick` 硬超时），每条命中输出 `[FIX]` | `python3 scripts/audit_hotpath.py --diff --fail-on-hits` |
-| [scripts/summarize_frame_probe.py](scripts/summarize_frame_probe.py) | 汇总 `FrameProbe` JSON 并强制校验完整性、前台焦点、样本量、奇偶对齐、`0.5%` 帧预算阈值与 VSync 掩盖告警 | `python3 scripts/summarize_frame_probe.py probe.json --warmup 6 --require-keep` |
+以下命令在技能目录下运行。Python 脚本使用标准库，进程监测需要 Python 3.10 及以上版本。原生追踪需要对应平台的工具。旧版 v1.0.0 安装包未包含这些新功能。
 
-两个脚本均内置自检：`--selftest`。
+| 场景 | 操作 |
+|---|---|
+| C/C++ 函数采样、GPU 与功耗 | macOS 示例为 `python3 scripts/profile_native.py --pid 1234 --out cpu.txt`，其他平台见[原生采样手册](references/native-profiling.md) |
+| 桌面长驻进程 | `python3 scripts/profile_native.py --kind resources --pid 1234 --seconds 120 --out idle.csv` 记录 CPU 和常驻内存 |
+| 静态扫描 | `python3 scripts/audit_hotpath.py GAME` 列出规则覆盖的文件和疑点 |
+| Godot 4 实测 | `godot --path GAME --script /绝对路径/scripts/godot_probe.gd -- --probe-out=/新路径/run.json` |
+| 旧版和新版对照 | `python3 scripts/summarize_frame_probe.py ab.json --warmup 20 --require-keep` 按实际工作分组，核对执行顺序与耗时 |
+
+先读[采集格式和对照方法](references/measurement-and-ab-protocol.md)。只有奇偶帧标记的旧样本需要重采。静态扫描和帧分析支持 `--selftest`。
 
 ## 结构与按需路由
 
 | 路径 | 职责 |
 |---|---|
-| [SKILL.md](SKILL.md) | 精简英文主入口（含中英双语触发词，按提问语言回复） |
+| [SKILL.md](SKILL.md) | 主入口、工具选择与结果验证 |
 | [README.md](README.md) / [README.zh-CN.md](README.zh-CN.md) | 英文 / 简体中文说明文档 |
-| [references/measurement-and-ab-protocol.md](references/measurement-and-ab-protocol.md) | 证据分级、7 大失真陷阱与 Godot / Web / Unity 探针模板 |
+| [references/measurement-and-ab-protocol.md](references/measurement-and-ab-protocol.md) | 同帧或同负载对照、采集格式及各引擎接入方法 |
 | [references/client-rendering-and-gpu.md](references/client-rendering-and-gpu.md) | GPU 卸载、同步回读消除、Shader 预热、不透明单画布 HUD、`YUV420P`+3-PBO |
 | [references/memory-pooling-and-spatial.md](references/memory-pooling-and-spatial.md) | 对象池防串味、零分配、Spatial Hash/BVH 与分包裁剪 |
 | [references/server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md) | 位置无关 Wasm JIT/磁盘缓存、闭环 `displayLeadMs`、突发闸门、`1 Hz` `fdatasync`、单写者多核与 `on_change` |

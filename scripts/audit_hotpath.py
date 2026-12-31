@@ -10,6 +10,11 @@ import argparse, os, re, subprocess, sys
 SKIP_DIRS = {".git", "node_modules", "target", "dist", "build", ".godot", "Library", "Temp", "__pycache__", ".venv"}
 
 RULES = [
+    ("GPU004", {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl", ".mm"},
+     re.compile(r"\b(?:glFinish|glReadPixels|vkDeviceWaitIdle|vkQueueWaitIdle|cudaDeviceSynchronize)\s*\("), None,
+     "Check the native call stack and GPU timeline for per-frame waits or readbacks. Preserve required resource lifetime fences and verify whether reads are already asynchronous."),
+    ("GPU005", {".gd"}, re.compile(r"\.(?:texture|buffer)_get_data(?:_async)?\s*\("), None,
+     "Measure readback bytes, rate and callback latency. Async reads can overlap work. Keep CPU/GPU parity and stop redundant requests when hidden."),
     ("GPU001", {".gd", ".ts", ".tsx", ".js", ".cs"},
      re.compile(r"\.get_image\s*\(|\breadPixels\s*\(|\b(?:ReadPixels|GetPixels|GetPixels32)\s*\("), None,
      "Keep base + mask as GPU textures and composite in a Fragment Shader; for offline video export use a 3-slot WebGL2 PIXEL_PACK_BUFFER async ring + GPU YUV420P shader."),
@@ -30,6 +35,8 @@ RULES = [
      "Never hard-cancel an in-flight finite authoritative tick (amplifies jitter via cancel->rollback->retry); log budget histogram warnings instead and bound scripts with separate step/gas caps."),
 ]
 
+SUPPORTED = set().union(*(rule[1] for rule in RULES))
+
 GD_FUNC_RE = re.compile(r"^func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 CS_FUNC_RE = re.compile(r"\b(?:void|IEnumerator)\s+(Update|LateUpdate|FixedUpdate)\s*\(")
 GO_FUNC_RE = re.compile(r"^func\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*\(")
@@ -39,7 +46,7 @@ COMMENT_RE = re.compile(r"^\s*(?://|#|--|/\*|\*)")
 def strip_inline_comment(line, ext):
     if ext in {".gd", ".py"}:
         return line.split("#", 1)[0]
-    if ext in {".ts", ".tsx", ".js", ".jsx", ".cs", ".go", ".css", ".scss"}:
+    if ext in SUPPORTED:
         idx = line.find("//")
         if idx >= 0 and "http://" not in line[:idx + 2] and "https://" not in line[:idx + 2]:
             return line[:idx]
@@ -99,15 +106,21 @@ def scan_lines(rel_path, numbered_lines):
     return hits
 
 
-def scan_file(fp, display_path):
+def scan_file(fp, display_path, coverage):
+    ext = os.path.splitext(fp)[1].lower()
+    if ext not in SUPPORTED:
+        return []
     try:
         with open(fp, "r", encoding="utf-8", errors="ignore") as f:
-            return scan_lines(display_path, list(enumerate(f, 1)))
-    except OSError:
-        return []
+            results = scan_lines(display_path, enumerate(f, 1))
+            coverage.add(display_path)
+            return results
+    except OSError as exc:
+        print(f"[FIX] Check path access: {exc}", file=sys.stderr)
+        raise SystemExit(2)
 
 
-def collect_diff_hits(rev):
+def collect_diff_hits(rev, coverage):
     cmd = ["git", "diff", "-U0"] + ([rev] if rev else [])
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
@@ -116,7 +129,8 @@ def collect_diff_hits(rev):
     hits, current_file, lineno, buf = [], None, 0, []
 
     def flush():
-        if current_file and buf and not is_test_path(current_file):
+        if current_file and buf and not is_test_path(current_file) and os.path.splitext(current_file)[1].lower() in SUPPORTED:
+            coverage.add(current_file)
             hits.extend(scan_lines(current_file, buf))
 
     for line in res.stdout.splitlines():
@@ -133,9 +147,9 @@ def collect_diff_hits(rev):
     return hits
 
 
-def collect_path_hits(target):
+def collect_path_hits(target, coverage):
     if os.path.isfile(target):
-        return scan_file(target, target)
+        return scan_file(target, target, coverage)
     if not os.path.exists(target):
         print(f"Error: path not found: {target}", file=sys.stderr)
         raise SystemExit(2)
@@ -146,7 +160,7 @@ def collect_path_hits(target):
             fp = os.path.join(root, fn)
             rel = os.path.relpath(fp, target)
             if not is_test_path(rel):
-                hits.extend(scan_file(fp, os.path.join(target, rel) if target != "." else rel))
+                hits.extend(scan_file(fp, os.path.join(target, rel) if target != "." else rel, coverage))
     return hits
 
 
@@ -163,6 +177,9 @@ def run_selftest():
         ("g.go", [(1, "func (r *Room) RunTick() {"),
                   (2, "    ctx, cancel := context.WithTimeout(bg, 50*time.Millisecond)"), (3, "}")], {"SRV001"}),
         ("h.gd", [(1, "# tex.get_image() commented out")], set()),
+        ("gpu.cpp", [(1, "glFinish();")], {"GPU004"}),
+        ("gpu.hpp", [(1, "int x = 1; // vkDeviceWaitIdle(dev);")], set()),
+        ("waves.gd", [(1, "rd.texture_get_data_async(tex, 0, done)")], {"GPU005"}),
     ]
     for name, lines, expected in samples:
         got = {h[2] for h in scan_lines(name, lines)}
@@ -181,7 +198,13 @@ def main():
     if args.selftest:
         run_selftest()
         return
-    hits = collect_diff_hits(args.diff) if args.diff is not None else collect_path_hits(args.path)
+    coverage = set()
+    hits = collect_diff_hits(args.diff, coverage) if args.diff is not None else collect_path_hits(args.path, coverage)
+    if not coverage:
+        print("[SKIPPED] No supported source files or added lines. [FIX] Check the target or use a native profiler.")
+        return
+    extensions = sorted({os.path.splitext(path)[1].lower() for path in coverage})
+    print(f"Static rules applied to {len(coverage)} files ({', '.join(extensions)}). Other formats are unassessed.")
     if not hits:
         print("audit_hotpath: 0 candidate hits.")
         return

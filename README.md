@@ -11,7 +11,7 @@
 
 A cross-engine game performance optimization and bottleneck diagnosis **AI Agent Skill** designed around the **Inverse Trust Pyramid** (*deterministic gates first, minimal prose context*). Known anti-patterns and noisy-measurement traps are enforced by zero-dependency Python 3 scripts, leaving Markdown strictly for single-file routing and engineering judgments that tooling cannot automate.
 
-Built for **Godot 4, Cocos Creator, Unity, Three.js / WebGL / Canvas** clients, **60fps deterministic rollback netcode**, and **Go / Rust / Lua authoritative multiplayer game servers**.
+Built for **native C/C++, Godot 4, Cocos Creator, Unity, Three.js / WebGL / Canvas** clients, **60fps deterministic rollback netcode**, and **Go / Rust / Lua authoritative multiplayer game servers**.
 
 ## 54-Second Video Walkthrough
 
@@ -44,22 +44,27 @@ git clone https://github.com/skvdhshuk-blip/game-performance-optimization.git \
 
 **WorkBuddy**: **[Install on WorkBuddy Marketplace (Free · v1.0.0)](https://www.workbuddy.cn/share/asset?shareCode=wIJsuHGuCwZecbABmiOTpk&sig=JRjiv8a03un-OsqH)**, symlink/copy into `~/.workbuddy/skills/game-performance-optimization`, or download the standalone package [`game-performance-optimization-workbuddy-v1.0.0.zip`](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/download/v1.0.0/game-performance-optimization-workbuddy-v1.0.0.zip) from [Release v1.0.0](https://github.com/skvdhshuk-blip/game-performance-optimization/releases/tag/v1.0.0).
 
-## Bundled Deterministic Gates (Zero Dependencies, Python 3 Stdlib)
+## Capture and verification
 
-| Script | Purpose | Command |
-|---|---|---|
-| [scripts/audit_hotpath.py](scripts/audit_hotpath.py) | Static scan for `GPU001`–`SRV001` (sync readbacks, full-map tile invalidation, in-loop GPU allocation/lookups, stacked `backdrop-blur`, `<=8 ms` polling, hard `Tick` timeouts). Every hit prints an exact `[FIX]`. | `python3 scripts/audit_hotpath.py --diff --fail-on-hits` |
-| [scripts/summarize_frame_probe.py](scripts/summarize_frame_probe.py) | Summarizes `FrameProbe` JSON and enforces completeness, foreground focus, sample count, even warmup alignment, the `0.5%` frame-budget floor, and VSync-masking warnings. | `python3 scripts/summarize_frame_probe.py probe.json --warmup 6 --require-keep` |
+Run commands from the skill directory. The Python tools use the standard library (3.10+ for process monitoring). Native recordings require the corresponding platform tools. These additions are absent from the older v1.0.0 packages.
 
-Both scripts ship with built-in self-tests via `--selftest`.
+| Task | Command |
+|---|---|
+| Native C/C++ stacks, GPU and power | macOS CPU example `python3 scripts/profile_native.py --pid 1234 --out cpu.txt`. See [native profiling](references/native-profiling.md) for other platforms. |
+| Desktop CPU and RSS | `python3 scripts/profile_native.py --kind resources --pid 1234 --seconds 120 --out idle.csv` |
+| Static candidates and coverage | `python3 scripts/audit_hotpath.py GAME` |
+| Godot 4 real window | `godot --path GAME --script /absolute/path/scripts/godot_probe.gd -- --probe-out=/new/path/run.json` |
+| Phase-matched comparisons | `python3 scripts/summarize_frame_probe.py ab.json --warmup 20 --require-keep` |
+
+Follow the [measurement protocol](references/measurement-and-ab-protocol.md). Recapture legacy parity-only files. Both the static audit and frame analysis support `--selftest`.
 
 ## Repository Layout & On-Demand Routing
 
 | Path | Responsibility |
 |---|---|
-| [SKILL.md](SKILL.md) | Minimal entrypoint: gates first, single-file negative routing, 5 judgment rules, delivery contract (bilingual trigger keywords; replies in user's language) |
+| [SKILL.md](SKILL.md) | Entrypoint, tool selection and evidence requirements |
 | [README.md](README.md) / [README.zh-CN.md](README.zh-CN.md) | English / Simplified Chinese documentation |
-| [references/measurement-and-ab-protocol.md](references/measurement-and-ab-protocol.md) | Evidence hierarchy, 7 measurement traps, and Godot / Web / Unity probe templates |
+| [references/measurement-and-ab-protocol.md](references/measurement-and-ab-protocol.md) | Paired measurements, capture formats and engine integration |
 | [references/client-rendering-and-gpu.md](references/client-rendering-and-gpu.md) | GPU offload, sync readback removal, shader pre-warm, opaque HUD layers, `YUV420P` + 3-PBO export |
 | [references/memory-pooling-and-spatial.md](references/memory-pooling-and-spatial.md) | Object pooling reset discipline, zero-alloc hot paths, Spatial Hash vs BVH, chunked asset loading |
 | [references/server-tick-aoi-and-netcode.md](references/server-tick-aoi-and-netcode.md) | Position-independent Wasm JIT/disk cache, closed-loop `displayLeadMs`, burst resim cap, `1 Hz` `fdatasync`, single-writer multi-core & `on_change` |
